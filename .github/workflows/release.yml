@@ -1,10 +1,11 @@
 name: Release Anteater app
 
-# Push a tag like v0.1 to build the app and publish it on a release page.
+# Push to the "release" branch to build the app and publish it on a release page.
+# The version comes from versionName in android/app/build.gradle.kts.
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - release
 
 permissions:
   contents: write
@@ -35,6 +36,8 @@ jobs:
           mkdir out
           cp android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk out/anteater-arm64.apk
           cp android/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk out/anteater-armv7.apk
-          gh release create "$GITHUB_REF_NAME" out/anteater-arm64.apk out/anteater-armv7.apk \
-            --title "Anteater $GITHUB_REF_NAME" \
+          VERSION="v$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)"
+          gh release create "$VERSION" out/anteater-arm64.apk out/anteater-armv7.apk \
+            --target "$GITHUB_SHA" \
+            --title "Anteater $VERSION" \
             --notes "Install anteater-arm64.apk on most phones. Use anteater-armv7.apk only if that one won't install. Only download videos you have the right to save."
