@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:fillViewport="true" android:background="@color/void_black">
+    android:background="@color/void_black">
+
+    <com.atlasllc.anteater.MatrixRainView
+        android:id="@+id/rain"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+
+<ScrollView
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -18,22 +26,22 @@
             android:shadowColor="@color/matrix_green" android:shadowRadius="18" />
 
         <FrameLayout
-            android:layout_width="300dp" android:layout_height="300dp"
-            android:layout_marginTop="28dp">
+            android:layout_width="320dp" android:layout_height="320dp"
+            android:layout_marginTop="20dp">
 
-            <View
-                android:layout_width="match_parent" android:layout_height="match_parent"
-                android:background="@drawable/hole" />
+            <com.atlasllc.anteater.RingsView
+                android:id="@+id/rings"
+                android:layout_width="match_parent" android:layout_height="match_parent" />
 
             <EditText
                 android:id="@+id/link"
-                android:layout_width="250dp" android:layout_height="56dp"
+                android:layout_width="180dp" android:layout_height="52dp"
                 android:layout_gravity="center"
                 android:background="@drawable/field"
                 android:hint="@string/hint_link"
                 android:inputType="textUri" android:imeOptions="actionGo"
                 android:singleLine="true" android:textSize="15sp"
-                android:paddingStart="20dp" android:paddingEnd="20dp"
+                android:paddingStart="16dp" android:paddingEnd="16dp"
                 android:textColor="@color/matrix_green" android:fontFamily="monospace" />
         </FrameLayout>
 
@@ -116,9 +124,18 @@
 
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
+        <Button
+            android:id="@+id/soda"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:layout_marginTop="32dp"
+            android:background="@drawable/button_ghost"
+            android:paddingStart="24dp" android:paddingEnd="24dp"
+            android:text="@string/soda_button" android:textAllCaps="false"
+            android:textColor="@color/purple_glow" />
+
         <TextView
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
+            android:layout_marginTop="16dp"
             android:text="@string/rights_note" android:textSize="12sp"
             android:textColor="@color/text_muted" android:gravity="center" />
 
@@ -129,3 +146,4 @@
             android:fontFamily="monospace" android:textColor="@color/matrix_green_dim" />
     </LinearLayout>
 </ScrollView>
+</FrameLayout>

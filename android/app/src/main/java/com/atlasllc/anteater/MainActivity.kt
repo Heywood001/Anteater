@@ -1,6 +1,7 @@
 package com.atlasllc.anteater
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
@@ -20,6 +21,8 @@ import android.widget.ProgressBar
 import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -43,6 +46,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cancel: Button
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
+    private lateinit var rings: RingsView
+    private lateinit var rain: MatrixRainView
 
     private var engineReady = false
     private var busy = false
@@ -60,6 +65,9 @@ class MainActivity : AppCompatActivity() {
         cancel = findViewById(R.id.cancel)
         progress = findViewById(R.id.progress)
         status = findViewById(R.id.status)
+        rings = findViewById(R.id.rings)
+        rain = findViewById(R.id.rain)
+        findViewById<Button>(R.id.soda).setOnClickListener { showTipDialog() }
 
         // A new funny line each time the app opens.
         tagline.text = resources.getStringArray(R.array.taglines).random()
@@ -215,10 +223,62 @@ class MainActivity : AppCompatActivity() {
                 setBusyUi(false, "Done! Saved to Downloads/Anteater:\n" + names.joinToString("\n"))
                 link.text.clear()
                 tagline.text = resources.getStringArray(R.array.taglines).random()
+                maybeShowTip()
             }.onFailure { e ->
                 setBusyUi(false, friendlyError(e.message), isError = true)
             }
         }
+    }
+
+    /** After a few downloads, and then once every few days, ask kindly for a soda. */
+    private fun maybeShowTip() {
+        val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
+        val count = prefs.getInt("downloads", 0) + 1
+        prefs.edit().putInt("downloads", count).apply()
+        val last = prefs.getLong("tip_shown_at", 0L)
+        val gapMs = TipConfig.DAYS_BETWEEN * 24L * 60 * 60 * 1000
+        if (count >= TipConfig.SHOW_AFTER_DOWNLOADS && System.currentTimeMillis() - last >= gapMs) {
+            prefs.edit().putLong("tip_shown_at", System.currentTimeMillis()).apply()
+            showTipDialog()
+        }
+    }
+
+    private fun showTipDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_tip, null)
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val mpesaBox = view.findViewById<View>(R.id.tip_mpesa)
+        if (TipConfig.MPESA_NUMBER.isBlank()) {
+            mpesaBox.visibility = View.GONE
+        } else {
+            view.findViewById<TextView>(R.id.tip_mpesa_label).setText(
+                if (TipConfig.MPESA_IS_TILL) R.string.tip_mpesa_till else R.string.tip_mpesa_send
+            )
+            view.findViewById<TextView>(R.id.tip_mpesa_value).text = TipConfig.MPESA_NUMBER
+            view.findViewById<Button>(R.id.tip_mpesa_copy).setOnClickListener {
+                copyText("M-Pesa", TipConfig.MPESA_NUMBER)
+            }
+        }
+
+        val paypalBox = view.findViewById<View>(R.id.tip_paypal)
+        if (TipConfig.PAYPAL_EMAIL.isBlank()) {
+            paypalBox.visibility = View.GONE
+        } else {
+            view.findViewById<TextView>(R.id.tip_paypal_value).text = TipConfig.PAYPAL_EMAIL
+            view.findViewById<Button>(R.id.tip_paypal_copy).setOnClickListener {
+                copyText("PayPal", TipConfig.PAYPAL_EMAIL)
+            }
+        }
+
+        view.findViewById<Button>(R.id.tip_close).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    private fun copyText(label: String, value: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(this, R.string.tip_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun stopDownload() {
@@ -272,6 +332,10 @@ class MainActivity : AppCompatActivity() {
         cancel.visibility = if (isBusy && processId != null) View.VISIBLE else View.GONE
         progress.visibility = if (isBusy) View.VISIBLE else View.INVISIBLE
         if (isBusy) { progress.isIndeterminate = true; progress.progress = 0 }
+        // Rings and rain race while a video downloads, and calm down after.
+        val downloading = isBusy && processId != null
+        rings.setFast(downloading)
+        rain.setFast(downloading)
         status.setTextColor(ContextCompat.getColor(this, if (isError) R.color.danger else R.color.text_soft))
         status.text = message
     }

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="24dp"
+    android:background="@drawable/panel">
+
+    <TextView
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/tip_title" android:textSize="22sp" android:textStyle="bold"
+        android:fontFamily="monospace" android:textColor="@color/matrix_green" />
+
+    <TextView
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/tip_body" android:textSize="15sp"
+        android:lineSpacingExtra="4dp" android:textColor="@color/text_soft" />
+
+    <LinearLayout
+        android:id="@+id/tip_mpesa"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="18dp" android:orientation="vertical"
+        android:padding="14dp" android:background="@drawable/tip_box">
+        <TextView
+            android:id="@+id/tip_mpesa_label"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="13sp" android:textColor="@color/text_muted" />
+        <TextView
+            android:id="@+id/tip_mpesa_value"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="22sp" android:textStyle="bold" android:fontFamily="monospace"
+            android:textColor="@color/matrix_green" android:textIsSelectable="true" />
+        <Button
+            android:id="@+id/tip_mpesa_copy"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/button_ghost"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:text="@string/tip_copy_number" android:textAllCaps="false"
+            android:textColor="@color/purple_glow" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tip_paypal"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:orientation="vertical"
+        android:padding="14dp" android:background="@drawable/tip_box">
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/tip_paypal_label"
+            android:textSize="13sp" android:textColor="@color/text_muted" />
+        <TextView
+            android:id="@+id/tip_paypal_value"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="15sp" android:fontFamily="monospace"
+            android:textColor="@color/matrix_green" android:textIsSelectable="true" />
+        <Button
+            android:id="@+id/tip_paypal_copy"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/button_ghost"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:text="@string/tip_copy_email" android:textAllCaps="false"
+            android:textColor="@color/purple_glow" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/tip_close"
+        android:layout_width="match_parent" android:layout_height="52dp"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/button_main"
+        android:text="@string/tip_close" android:textAllCaps="false"
+        android:textColor="@color/void_black" android:textSize="16sp" android:textStyle="bold" />
+</LinearLayout>
