@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Anteater" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/matrix_green</item>
+        <item name="colorPrimaryDark">@color/void_black</item>
+        <item name="colorAccent">@color/purple_glow</item>
+        <item name="android:windowBackground">@color/void_black</item>
+        <item name="android:statusBarColor">@color/void_black</item>
+        <item name="android:navigationBarColor">@color/void_black</item>
+        <item name="android:textColor">@color/text_soft</item>
+        <item name="android:textColorHint">@color/text_muted</item>
+        <item name="colorControlNormal">@color/matrix_green_dim</item>
+        <item name="colorControlActivated">@color/matrix_green</item>
+    </style>
+</resources>

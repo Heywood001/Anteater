@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "hole" behind the link box: a dark purple pit with a glowing green rim. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="radial" android:gradientRadius="160dp"
+        android:startColor="#FF000000" android:centerColor="#FF1A0630" android:endColor="@color/deep_purple" />
+    <stroke android:width="3dp" android:color="@color/matrix_green" />
+</shape>

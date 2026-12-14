@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true" android:background="@color/void_black">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal"
+        android:paddingStart="24dp" android:paddingEnd="24dp"
+        android:paddingTop="40dp" android:paddingBottom="24dp">
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textSize="40sp" android:textStyle="bold"
+            android:fontFamily="monospace" android:letterSpacing="0.08"
+            android:textColor="@color/matrix_green"
+            android:shadowColor="@color/matrix_green" android:shadowRadius="18" />
+
+        <FrameLayout
+            android:layout_width="300dp" android:layout_height="300dp"
+            android:layout_marginTop="28dp">
+
+            <View
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:background="@drawable/hole" />
+
+            <EditText
+                android:id="@+id/link"
+                android:layout_width="250dp" android:layout_height="56dp"
+                android:layout_gravity="center"
+                android:background="@drawable/field"
+                android:hint="@string/hint_link"
+                android:inputType="textUri" android:imeOptions="actionGo"
+                android:singleLine="true" android:textSize="15sp"
+                android:paddingStart="20dp" android:paddingEnd="20dp"
+                android:textColor="@color/matrix_green" android:fontFamily="monospace" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tagline"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textSize="18sp" android:fontFamily="monospace"
+            android:textColor="@color/purple_glow" />
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/paste"
+                android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/button_ghost"
+                android:text="@string/paste" android:textAllCaps="false"
+                android:textColor="@color/purple_glow" android:textSize="16sp" />
+
+            <Spinner
+                android:id="@+id/quality"
+                android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/button_ghost"
+                android:popupBackground="@color/panel"
+                android:paddingStart="16dp" />
+        </LinearLayout>
+
+        <RadioGroup
+            android:id="@+id/format"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:orientation="horizontal" android:gravity="center">
+            <RadioButton
+                android:id="@+id/format_mp4"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:checked="true" android:text="@string/format_video"
+                android:textColor="@color/text_soft" android:layout_marginEnd="20dp" />
+            <RadioButton
+                android:id="@+id/format_mp3"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/format_audio" android:textColor="@color/text_soft" />
+        </RadioGroup>
+
+        <Button
+            android:id="@+id/go"
+            android:layout_width="match_parent" android:layout_height="56dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/button_main"
+            android:text="@string/download" android:textAllCaps="false"
+            android:textColor="@color/void_black" android:textSize="18sp" android:textStyle="bold" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="8dp"
+            android:layout_marginTop="20dp"
+            android:max="100" android:progress="0"
+            android:progressTint="@color/matrix_green"
+            android:progressBackgroundTint="@color/deep_purple"
+            android:visibility="invisible" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center"
+            android:textSize="14sp" android:fontFamily="monospace"
+            android:textColor="@color/text_soft" />
+
+        <Button
+            android:id="@+id/cancel"
+            android:layout_width="wrap_content" android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/button_ghost"
+            android:paddingStart="28dp" android:paddingEnd="28dp"
+            android:text="@string/cancel" android:textAllCaps="false"
+            android:textColor="@color/purple_glow" android:visibility="gone" />
+
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:text="@string/rights_note" android:textSize="12sp"
+            android:textColor="@color/text_muted" android:gravity="center" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/footer" android:textSize="12sp"
+            android:fontFamily="monospace" android:textColor="@color/matrix_green_dim" />
+    </LinearLayout>
+</ScrollView>

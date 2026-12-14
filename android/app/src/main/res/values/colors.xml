@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="void_black">#FF050505</color>
+    <color name="panel">#FF0E0B14</color>
+    <color name="matrix_green">#FF2BFF6A</color>
+    <color name="matrix_green_dim">#FF138A3A</color>
+    <color name="deep_purple">#FF3B0F5C</color>
+    <color name="purple_glow">#FF8A2BE2</color>
+    <color name="text_soft">#FFB8F5C8</color>
+    <color name="text_muted">#FF6E7F73</color>
+    <color name="danger">#FFFF5C7A</color>
+</resources>
