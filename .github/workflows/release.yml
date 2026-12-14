@@ -1,0 +1,40 @@
+name: Release Anteater app
+
+# Push a tag like v0.1 to build the app and publish it on a release page.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build the app
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk out/anteater-arm64.apk
+          cp android/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk out/anteater-armv7.apk
+          gh release create "$GITHUB_REF_NAME" out/anteater-arm64.apk out/anteater-armv7.apk \
+            --title "Anteater $GITHUB_REF_NAME" \
+            --notes "Install anteater-arm64.apk on most phones. Use anteater-armv7.apk only if that one won't install. Only download videos you have the right to save."
