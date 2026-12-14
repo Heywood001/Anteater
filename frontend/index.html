@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BlackWhole</title>
+<style>
+@property --a{syntax:'<angle>';inherits:false;initial-value:0deg}
+:root{--green:#2bff75;--green-lo:#0c6b30;--violet:#6b21d6;--violet-deep:#2a0a4d;--violet-lo:#14052a;--ink:#b8ffd0;--mute:#6fa889}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:var(--ink);font-family:ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.45}
+body::after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 0,rgba(0,0,0,.6) 55%,#000 100%)}
+header,main,footer{position:relative;z-index:2}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px clamp(16px,4vw,40px)}
+.brand{font-weight:700;font-size:1.25rem;color:var(--green);text-shadow:0 0 14px rgba(43,255,117,.6)}
+.brand span{color:#b58cff;text-shadow:0 0 14px rgba(107,33,214,.8)}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--green-lo);border-radius:999px;padding:9px 18px;font:inherit;font-size:.9rem;cursor:pointer}
+.ghost:hover{border-color:var(--green);color:var(--green)}
+button:focus-visible,select:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid #b58cff;outline-offset:3px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px 16px 40px}
+
+.hole{position:relative;width:min(960px,94vw);border-radius:999px;padding:3px;isolation:isolate}
+.hole::before,.hole::after{content:"";position:absolute;border-radius:inherit;background:conic-gradient(from var(--a),var(--green),var(--violet),#000 35%,var(--green) 55%,var(--violet) 80%,var(--green));animation:spin 8s linear infinite}
+.hole::before{inset:-8px;z-index:-2;filter:blur(18px);opacity:.8;transition:opacity .3s}
+.hole::after{inset:0;z-index:-1}
+.hole:focus-within::before{opacity:1}
+.hole.feeding::before,.hole.feeding::after{animation-duration:1.2s}
+@keyframes spin{to{--a:360deg}}
+.void{display:flex;align-items:center;gap:16px;border-radius:999px;padding:clamp(28px,5.5vw,58px) clamp(22px,4vw,56px);background:radial-gradient(ellipse at center,#000 35%,var(--violet-lo) 100%);box-shadow:inset 0 0 70px 6px var(--violet-deep),inset 0 0 160px #000}
+.void input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--green);caret-color:var(--green);font:inherit;font-size:clamp(1rem,2.4vw,1.5rem);text-shadow:0 0 10px rgba(43,255,117,.5)}
+.void input::placeholder{color:var(--mute);text-shadow:none}
+.go{background:var(--green);color:#000;border:0;border-radius:999px;padding:14px 28px;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;box-shadow:0 0 22px rgba(43,255,117,.5);white-space:nowrap}
+.go:disabled{opacity:.5;cursor:wait}
+
+.phrase{font-size:clamp(1.3rem,3.4vw,2.2rem);font-weight:700;color:#d8c2ff;text-shadow:0 0 18px rgba(107,33,214,.9);text-align:center;min-height:1.4em}
+.phrase::after{content:"_";color:var(--green);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+.opts{display:flex;flex-wrap:wrap;gap:14px 22px;justify-content:center;align-items:center;font-size:.9rem;color:var(--mute)}
+.opts label{display:flex;align-items:center;gap:8px}
+select{background:#07020f;color:var(--ink);border:1px solid var(--green-lo);border-radius:10px;padding:8px 10px;font:inherit}
+.rights{max-width:560px;text-align:center}
+.rights label{align-items:flex-start;text-align:left}
+input[type=checkbox]{accent-color:var(--green);margin-top:3px}
+#status{min-height:1.4em;font-size:.95rem;text-align:center;color:var(--green)}
+#status.err{color:#ff8fb0}
+
+footer{padding:22px 16px;text-align:center;color:var(--mute);font-size:.85rem}
+
+dialog{background:#0a0414;color:var(--ink);border:1px solid var(--green-lo);border-radius:18px;padding:28px;width:min(420px,92vw);margin:auto;font-family:inherit}
+dialog::backdrop{background:rgba(0,0,0,.75)}
+dialog h2{color:var(--green);font-size:1.2rem;margin-bottom:6px}
+dialog p{color:var(--mute);font-size:.9rem;margin-bottom:16px}
+dialog input[type=email],dialog input[type=text]{width:100%;background:#000;color:var(--ink);border:1px solid var(--green-lo);border-radius:10px;padding:11px 12px;font:inherit;margin-bottom:12px}
+dialog .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+dialog .sub{display:flex;gap:8px;align-items:center;font-size:.9rem}
+
+footer{display:flex;flex-direction:column;align-items:center;gap:14px}
+.coke{display:flex;align-items:center;gap:10px;background:rgba(10,4,20,.85);color:var(--ink);border:1px solid var(--green-lo);border-radius:999px;padding:8px 16px 8px 12px;font:inherit;font-size:.85rem;cursor:pointer}
+.coke:hover{border-color:#e11d2e}
+.coke svg{width:16px;height:32px;transition:transform .2s}
+.coke:hover svg{transform:rotate(-14deg)}
+.mp{margin:4px 0 14px;padding:14px;border:1px solid var(--green-lo);border-radius:12px;background:#000;text-align:center}
+.pp{text-align:center;font-size:.9rem;margin:0 0 14px;color:var(--mute)}
+.pp b{color:var(--green);font-weight:700;word-break:break-all}
+.mp small{display:block;color:var(--mute);margin-bottom:4px}
+.mp strong{display:block;font-size:1.5rem;color:var(--green);letter-spacing:.04em;margin-bottom:10px}
+a.go{display:inline-block;text-decoration:none;text-align:center}
+#coke .row{flex-wrap:wrap}
+@media (max-width:640px){
+  .void{flex-direction:column;border-radius:60px;padding:30px 22px}
+  .void input{width:100%;text-align:center}
+  .hole{border-radius:64px}
+}
+@media (prefers-reduced-motion:reduce){
+  .hole::before,.hole::after,.phrase::after{animation:none}
+}
+</style>
+</head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<header>
+  <div class="brand">Black<span>Whole</span></div>
+  <button class="ghost" id="openJoin" type="button">Register or subscribe</button>
+</header>
+
+<main>
+  <form id="feed" class="hole" autocomplete="off">
+    <div class="void">
+      <input id="link" type="text" inputmode="url" placeholder="Paste a video link here" aria-label="Video link">
+      <button class="go" id="go" type="submit">Feed it</button>
+    </div>
+  </form>
+
+  <div class="phrase" id="phrase" aria-live="polite"></div>
+
+  <div class="opts">
+    <label>Format
+      <select id="format">
+        <option value="mp4">MP4 video</option>
+        <option value="mp3">MP3 audio</option>
+        <option value="webm">WEBM video</option>
+      </select>
+    </label>
+    <label>Quality
+      <select id="quality">
+        <option value="best">Best available</option>
+        <option value="1080">1080p</option>
+        <option value="720">720p</option>
+        <option value="480">480p</option>
+        <option value="360">360p</option>
+        <option value="240">240p</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="opts rights">
+    <label><input type="checkbox" id="rights"> I have the right to download this video.</label>
+  </div>
+
+  <div id="status" role="status"></div>
+</main>
+
+<footer>
+  <button class="coke" id="openCoke" type="button" aria-label="Buy Heywood a Coke">
+    <svg viewBox="0 0 24 48" aria-hidden="true">
+      <path d="M9 3h6v4c0 2 3 3.5 3 8v27a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V15c0-4.5 3-6 3-8z" fill="#e11d2e"/>
+      <rect x="8.5" y="0" width="7" height="4" rx="1" fill="#222"/>
+      <path d="M6 28c4-3 8 3 12 0v7c-4 3-8-3-12 0z" fill="#fff" opacity=".9"/>
+    </svg>
+    Buy Heywood a Coke
+  </button>
+  <div>BlackWhole is a product of ATLAS LLC</div>
+</footer>
+
+<dialog id="coke">
+  <h2>Buy Heywood a Coke</h2>
+  <p>Heywood designed this website so that you don’t have ads on the site. Please support Heywood by buying him a Coke, giving him website jobs and such.</p>
+  <div class="mp" id="mpesa" hidden>
+    <small id="mpLabel"></small>
+    <strong id="mpNum"></strong>
+    <button type="button" class="ghost" id="mpCopy">Copy number</button>
+  </div>
+  <p class="pp" id="paypal" hidden>PayPal: <b id="ppMail"></b></p>
+  <div class="row">
+    <button type="button" class="ghost" id="closeCoke">Close</button>
+    <a class="go" id="cokeBuy" hidden style="padding:10px 20px;font-size:.95rem" target="_blank" rel="noopener">Buy a Coke</a>
+    <a class="go" id="cokeHire" hidden style="padding:10px 20px;font-size:.95rem">Hire Heywood</a>
+  </div>
+</dialog>
+
+<dialog id="join">
+  <form id="joinForm">
+    <h2>Join BlackWhole</h2>
+    <p>Optional. You can download without an account.</p>
+    <input type="text" id="jName" placeholder="Name" aria-label="Name">
+    <input type="email" id="jEmail" placeholder="Email" aria-label="Email" required>
+    <label class="sub"><input type="checkbox" id="jSub" checked> Subscribe to the email list</label>
+    <p id="jMsg" style="margin:12px 0 0"></p>
+    <div class="row">
+      <button type="button" class="ghost" id="closeJoin">Not now</button>
+      <button type="submit" class="go" style="padding:10px 20px;font-size:.95rem">Join</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+// ---- Settings: point these at your own server when it is ready ----
+const API_URL = "/download";
+const SUBSCRIBE_URL = "/subscribe";
+const MPESA_LABEL = "Send money to"; // or "Till number" or "Paybill"
+const MPESA_NUMBER = "0727998362";   // your phone number or till number
+const MPESA_NAME = "Heywood";        // the name shown on M-Pesa
+const SUPPORT_URL = "";   // optional extra link (PayPal.me, Buy Me a Coffee...)
+const CONTACT_EMAIL = "stevenheywood44@gmail.com"; // where people send website jobs
+const PAYPAL_EMAIL = "stevenheywood44@gmail.com";  // shown in the popup for PayPal payments
+
+const PHRASES = [
+  "I eat links",
+  "Feed me URLs",
+  "Nom nom nom, send more",
+  "Your link is my lunch",
+  "Drop it in. No questions asked.",
+  "Hungry for hyperlinks",
+  "Links go in, videos come out",
+  "The void is peckish",
+  "Gravity loves a good link"
+];
+
+const $ = id => document.getElementById(id);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---- New phrase on every launch, never the same twice in a row ----
+(function () {
+  let last = -1;
+  try { last = parseInt(localStorage.getItem("bw_last"), 10); } catch (e) {}
+  let i;
+  do { i = Math.floor(Math.random() * PHRASES.length); } while (i === last && PHRASES.length > 1);
+  try { localStorage.setItem("bw_last", i); } catch (e) {}
+  const text = PHRASES[i], el = $("phrase");
+  if (reduce) { el.firstChild ? el.firstChild.nodeValue = text : el.append(text); return; }
+  let n = 0;
+  const t = setInterval(() => {
+    el.textContent = text.slice(0, ++n);
+    if (n >= text.length) clearInterval(t);
+  }, 55);
+})();
+
+// ---- Matrix rain ----
+(function () {
+  const c = $("rain"), x = c.getContext("2d");
+  const glyphs = "アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789".split("");
+  const fs = 16; let drops = [];
+  function resize() {
+    c.width = innerWidth; c.height = innerHeight;
+    drops = Array.from({ length: Math.ceil(c.width / fs) }, () => -Math.floor(Math.random() * 50));
+  }
+  function frame() {
+    if (document.hidden) return;
+    x.fillStyle = "rgba(0,0,0,.08)"; x.fillRect(0, 0, c.width, c.height);
+    x.font = fs + "px monospace";
+    drops.forEach((d, i) => {
+      x.fillStyle = i % 7 === 0 ? "#9b5cff" : "#2bff75";
+      x.fillText(glyphs[Math.floor(Math.random() * glyphs.length)], i * fs, d * fs);
+      if (d * fs > c.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    });
+  }
+  resize(); addEventListener("resize", resize);
+  if (reduce) { for (let k = 0; k < 60; k++) frame(); } else { setInterval(frame, 50); }
+})();
+
+// ---- Download ----
+const status = (msg, err) => { $("status").textContent = msg; $("status").className = err ? "err" : ""; };
+
+$("feed").addEventListener("submit", async e => {
+  e.preventDefault();
+  const url = $("link").value.trim();
+  try { new URL(url); } catch (_) { return status("That is not a full link. Paste an address that starts with https://", true); }
+  if (!$("rights").checked) return status("Tick the box to confirm you have the right to download this video.", true);
+  if (!API_URL) return status("The download server is not connected yet. Set API_URL at the top of the script.", true);
+
+  $("go").disabled = true; $("feed").classList.add("feeding"); status("Swallowing the link...");
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, format: $("format").value, quality: $("quality").value })
+    });
+    if (!res.ok) throw new Error("Server said " + res.status);
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "blackwhole-" + Date.now() + "." + $("format").value;
+    a.click(); URL.revokeObjectURL(a.href);
+    status("Done. Your file is downloading.");
+  } catch (err) {
+    status("Download failed. Check the link and try again.", true);
+  } finally {
+    $("go").disabled = false; $("feed").classList.remove("feeding");
+  }
+});
+
+// ---- Buy Heywood a Coke ----
+const cokeDlg = $("coke");
+if (SUPPORT_URL) { $("cokeBuy").href = SUPPORT_URL; $("cokeBuy").hidden = false; }
+if (CONTACT_EMAIL) { $("cokeHire").href = "mailto:" + CONTACT_EMAIL + "?subject=Website%20job"; $("cokeHire").hidden = false; }
+if (MPESA_NUMBER) {
+  $("mpLabel").textContent = "M-Pesa: " + MPESA_LABEL + " " + MPESA_NAME;
+  $("mpNum").textContent = MPESA_NUMBER;
+  $("mpesa").hidden = false;
+  $("mpCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(MPESA_NUMBER); $("mpCopy").textContent = "Copied"; }
+    catch (e) { $("mpCopy").textContent = "Copy it by hand"; }
+    setTimeout(() => $("mpCopy").textContent = "Copy number", 2000);
+  };
+}
+if (PAYPAL_EMAIL) { $("ppMail").textContent = PAYPAL_EMAIL; $("paypal").hidden = false; }
+$("openCoke").onclick = () => cokeDlg.showModal();
+$("closeCoke").onclick = () => cokeDlg.close();
+
+// ---- Optional register / subscribe ----
+const dlg = $("join");
+$("openJoin").onclick = () => dlg.showModal();
+$("closeJoin").onclick = () => dlg.close();
+$("joinForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = $("jMsg");
+  if (!SUBSCRIBE_URL) { msg.textContent = "Sign-up is not connected yet. Set SUBSCRIBE_URL at the top of the script."; return; }
+  try {
+    const r = await fetch(SUBSCRIBE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("jName").value, email: $("jEmail").value, subscribe: $("jSub").checked })
+    });
+    if (!r.ok) throw new Error();
+    msg.textContent = "You are in. Welcome to the void.";
+  } catch (_) { msg.textContent = "Could not sign you up. Try again in a moment."; }
+});
+</script>
+</body>
+</html>
