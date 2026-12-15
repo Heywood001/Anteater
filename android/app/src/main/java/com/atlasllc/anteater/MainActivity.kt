@@ -17,6 +17,7 @@ import android.webkit.MimeTypeMap
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import kotlinx.coroutines.delay
 import android.widget.ProgressBar
 import android.widget.RadioGroup
 import android.widget.Spinner
@@ -52,6 +53,9 @@ class MainActivity : AppCompatActivity() {
     private var engineReady = false
     private var busy = false
     private var processId: String? = null
+    private lateinit var plan: Plan
+    /** Links still waiting in a batch download. */
+    private val queue = ArrayDeque<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,6 +71,8 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         rings = findViewById(R.id.rings)
         rain = findViewById(R.id.rain)
+        plan = Plan(this)
+        findViewById<Button>(R.id.batch).setOnClickListener { showBatchDialog() }
         findViewById<Button>(R.id.soda).setOnClickListener { showTipDialog() }
 
         // A new funny line each time the app opens.
@@ -124,7 +130,7 @@ class MainActivity : AppCompatActivity() {
                 return@launch
             }
             engineReady = true
-            setBusyUi(false, "Ready. Paste a link and feed it.")
+            setBusyUi(false, "Ready. Paste a link and feed it.\n" + plan.summary())
             if (link.text.isNotBlank()) startDownload()
 
             // Sites change often, so keep yt-dlp fresh. Failing here is fine.
@@ -154,6 +160,11 @@ class MainActivity : AppCompatActivity() {
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
             status.setTextColor(ContextCompat.getColor(this, R.color.danger))
             status.text = "That is not a full link. It should start with https://"
+            return
+        }
+        if (!plan.canDownload()) {
+            queue.clear()
+            showPassDialog()
             return
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
@@ -220,13 +231,122 @@ class MainActivity : AppCompatActivity() {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             processId = null
             result.onSuccess { names ->
-                setBusyUi(false, "Done! Saved to Downloads/Anteater:\n" + names.joinToString("\n"))
+                plan.recordDownload()
                 link.text.clear()
+                if (queue.isNotEmpty()) {
+                    nextInQueue("Saved " + names.joinToString(", ") + ".")
+                    return@launch
+                }
+                setBusyUi(false, "Done! Saved to Downloads/Anteater:\n" + names.joinToString("\n") +
+                    "\n" + plan.summary())
                 tagline.text = resources.getStringArray(R.array.taglines).random()
                 maybeShowTip()
             }.onFailure { e ->
+                if (queue.isNotEmpty() && e.message != "Stopped.") {
+                    nextInQueue("Skipped one link: " + friendlyError(e.message).lines().first())
+                    return@launch
+                }
+                queue.clear()
                 setBusyUi(false, friendlyError(e.message), isError = true)
             }
+        }
+    }
+
+    /** Starts the next link of a batch. */
+    private fun nextInQueue(note: String) {
+        val next = queue.removeFirst()
+        setBusyUi(false, note)
+        link.setText(next)
+        status.text = note + "\n" + queue.size.plus(1) + " link(s) to go."
+        startDownload()
+    }
+
+    /** Pay KES 20 with M-Pesa for a day of unlimited downloads. */
+    private fun showPassDialog() {
+        val view = layoutInflater.inflate(R.layout.dialog_pass, null)
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        view.findViewById<TextView>(R.id.pass_body).text = getString(
+            R.string.pass_body, PlanConfig.FREE_DOWNLOADS, PlanConfig.DAY_PASS_KES, PlanConfig.PASS_HOURS
+        )
+        val phone = view.findViewById<EditText>(R.id.pass_phone)
+        val pay = view.findViewById<Button>(R.id.pass_pay)
+        val note = view.findViewById<TextView>(R.id.pass_note)
+        pay.text = getString(R.string.pass_pay, PlanConfig.DAY_PASS_KES)
+        if (!plan.paymentsOpen) {
+            phone.visibility = View.GONE
+            pay.isEnabled = false
+            pay.alpha = 0.4f
+            note.text = getString(R.string.pass_soon)
+        }
+        pay.setOnClickListener {
+            val number = phone.text.toString().filter { it.isDigit() }
+            if (!Regex("^(?:254|0)?[17]\\d{8}$").matches(number)) {
+                note.text = getString(R.string.pass_bad_phone)
+                return@setOnClickListener
+            }
+            pay.isEnabled = false
+            note.text = getString(R.string.pass_sending)
+            lifecycleScope.launch {
+                try {
+                    plan.requestPayment(number)
+                    note.text = getString(R.string.pass_check_phone)
+                    // Wait up to two minutes for M-Pesa to confirm.
+                    repeat(24) {
+                        delay(5000)
+                        if (plan.refreshPass()) {
+                            dialog.dismiss()
+                            setBusyUi(false, getString(R.string.pass_done) + "\n" + plan.summary())
+                            return@launch
+                        }
+                    }
+                    note.text = getString(R.string.pass_no_answer)
+                } catch (e: Exception) {
+                    note.text = getString(R.string.pass_failed) + " " + (e.message ?: "")
+                }
+                pay.isEnabled = true
+            }
+        }
+        view.findViewById<Button>(R.id.pass_close).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    /** Several links at once. Needs an Anteater account and a day pass. */
+    private fun showBatchDialog() {
+        if (busy) return
+        if (!plan.signedIn) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.batch_title)
+                .setMessage(getString(R.string.batch_sign_in, PlanConfig.DAY_PASS_KES))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        if (!plan.hasPass) { showPassDialog(); return }
+        val view = layoutInflater.inflate(R.layout.dialog_batch, null)
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        val box = view.findViewById<EditText>(R.id.batch_links)
+        view.findViewById<Button>(R.id.batch_go).setOnClickListener {
+            val links = Regex("https?://\\S+").findAll(box.text).map { it.value }.distinct().toList()
+            if (links.isEmpty()) {
+                box.error = getString(R.string.batch_empty)
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            queue.clear()
+            queue.addAll(links.drop(1))
+            link.setText(links.first())
+            startDownload()
+        }
+        view.findViewById<Button>(R.id.batch_close).setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (plan.paymentsOpen && !busy) lifecycleScope.launch {
+            try { plan.refreshPass() } catch (_: Exception) { }
         }
     }
 

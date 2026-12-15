@@ -19,6 +19,23 @@
     <string name="tip_copied">Copied</string>
     <string name="tip_close">Maybe later</string>
     <string name="rights_note">Only download videos you have the right to save.</string>
+    <string name="batch_button">Many links at once</string>
+    <string name="batch_title">Many links at once</string>
+    <string name="batch_sign_in">Downloading many links at once needs an Anteater account and a day pass (KES %1$d for unlimited downloads for a day). Accounts open soon.</string>
+    <string name="batch_hint">Paste links here, one per line</string>
+    <string name="batch_go">Feed them all</string>
+    <string name="batch_empty">Paste at least one link</string>
+    <string name="pass_title">Your free downloads are used up</string>
+    <string name="pass_body">You have used your %1$d free downloads. Pay KES %2$d with M-Pesa for unlimited downloads for the next %3$d hours.</string>
+    <string name="pass_phone_hint">M-Pesa number, like 0712345678</string>
+    <string name="pass_pay">Pay KES %1$d with M-Pesa</string>
+    <string name="pass_soon">M-Pesa payments open soon. Check back in a day or two.</string>
+    <string name="pass_bad_phone">That doesn\'t look like a Safaricom number.</string>
+    <string name="pass_sending">Sending the M-Pesa prompt…</string>
+    <string name="pass_check_phone">Check your phone and enter your M-Pesa PIN.</string>
+    <string name="pass_no_answer">No payment came through yet. If you paid, close this and open Anteater again in a minute.</string>
+    <string name="pass_failed">The payment could not start.</string>
+    <string name="pass_done">Paid. Enjoy a day of unlimited downloads!</string>
     <string-array name="qualities">
         <item>Best</item>
         <item>1080p</item>

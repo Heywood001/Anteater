@@ -89,6 +89,15 @@
         </RadioGroup>
 
         <Button
+            android:id="@+id/batch"
+            android:layout_width="wrap_content" android:layout_height="40dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/button_ghost"
+            android:paddingStart="20dp" android:paddingEnd="20dp"
+            android:text="@string/batch_button" android:textAllCaps="false"
+            android:textColor="@color/purple_glow" android:textSize="14sp" />
+
+        <Button
             android:id="@+id/go"
             android:layout_width="match_parent" android:layout_height="56dp"
             android:layout_marginTop="20dp"
