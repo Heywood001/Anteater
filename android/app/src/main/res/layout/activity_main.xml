@@ -17,6 +17,31 @@
         android:paddingStart="24dp" android:paddingEnd="24dp"
         android:paddingTop="40dp" android:paddingBottom="24dp">
 
+        <!-- Christmas 2026 banner: shown until Jan 3, 2027 (see Christmas.kt). -->
+        <LinearLayout
+            android:id="@+id/xmas_banner"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:background="@drawable/xmas_banner"
+            android:paddingStart="14dp" android:paddingEnd="4dp"
+            android:paddingTop="8dp" android:paddingBottom="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/xmas_greeting" android:textSize="14sp"
+                android:textColor="#FFFBEEC4" android:gravity="center" />
+
+            <TextView
+                android:id="@+id/xmas_close"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:gravity="center" android:text="×" android:textSize="22sp"
+                android:textColor="#FFFBEEC4"
+                android:contentDescription="@string/xmas_close"
+                android:background="?android:attr/selectableItemBackgroundBorderless" />
+        </LinearLayout>
+
         <TextView
             android:id="@+id/title"
             android:layout_width="wrap_content" android:layout_height="wrap_content"

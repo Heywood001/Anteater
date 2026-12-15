@@ -52,6 +52,12 @@ class MainActivity : AppCompatActivity() {
     private var engineReady = false
     private var busy = false
     private var processId: String? = null
+    private var xmasClosed = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("xmasClosed", xmasClosed)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +74,17 @@ class MainActivity : AppCompatActivity() {
         rings = findViewById(R.id.rings)
         rain = findViewById(R.id.rain)
         findViewById<Button>(R.id.soda).setOnClickListener { showTipDialog() }
+
+        // Christmas banner until Jan 3, 2027 (EAT); hides itself after that.
+        val xmas = findViewById<View>(R.id.xmas_banner)
+        xmasClosed = savedInstanceState?.getBoolean("xmasClosed") == true
+        if (Christmas.bannerOn() && !xmasClosed) {
+            xmas.visibility = View.VISIBLE
+            findViewById<View>(R.id.xmas_close).setOnClickListener {
+                xmas.visibility = View.GONE
+                xmasClosed = true
+            }
+        }
 
         // A new funny line each time the app opens.
         tagline.text = resources.getStringArray(R.array.taglines).random()

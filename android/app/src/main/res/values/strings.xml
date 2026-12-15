@@ -34,4 +34,6 @@
         <item>Slurp. Saved.</item>
         <item>Hungry for URLs.</item>
     </string-array>
+    <string name="xmas_greeting">🎄 <b><font color="#F3D77F">Merry Christmas and a happy New Year</font></b> from Anteater</string>
+    <string name="xmas_close">Close Christmas greeting</string>
 </resources>
