@@ -1,0 +1,7 @@
+{
+  "name": "anteater-pay",
+  "private": true,
+  "type": "module",
+  "description": "Payments server for the Anteater app: Paystack M-Pesa day passes",
+  "engines": { "node": ">=20" }
+}
