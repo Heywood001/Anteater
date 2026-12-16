@@ -16,5 +16,5 @@ object PlanConfig {
      * Left empty until M-Pesa payments are set up. While it is empty, the app shows
      * "payments open soon" instead of asking for money.
      */
-    const val BACKEND_URL = ""
+    const val BACKEND_URL = "https://anteater-pay.vercel.app"
 }
