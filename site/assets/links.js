@@ -8,6 +8,8 @@
   const list = $("dlbar-list"), count = $("dlbar-count");
   if (!list) throw new Error("no download bar");
   const PARTS = 6, PIECE = 2 * 1024 * 1024, MIN_SPLIT = 4 * 1024 * 1024;
+  const MAX_ACTIVE = 2;   // files downloading at once; the rest wait in the queue, like IDM
+  const RETRIES = 4;      // tries per piece before giving up, with growing waits
   const FREE_SAVES = 5, ENFORCE_LIMIT = false; // see torrent.js: counts only until the day pass is on sale
   const saves = { get: () => { try { return +localStorage.getItem("ae-saves") || 0; } catch (e) { return 0; } }, add: () => { try { localStorage.setItem("ae-saves", String(saves.get() + 1)); } catch (e) {} } };
 
@@ -28,7 +30,7 @@
     const t = d.transaction(store, mode); const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out && "result" in out ? out.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   }));
-  const saveJob = (j) => tx("jobs", "readwrite", (s) => s.put({ id: j.id, url: j.url, name: j.name, size: j.size, ranges: j.ranges, parts: j.parts, status: j.status === "downloading" ? "paused" : j.status, created: j.created })).catch(() => {});
+  const saveJob = (j) => tx("jobs", "readwrite", (s) => s.put({ id: j.id, url: j.url, name: j.name, size: j.size, ranges: j.ranges, parts: j.parts, status: j.status === "downloading" || j.status === "checking" ? "paused" : j.status, created: j.created })).catch(() => {});
   const putPiece = (id, off, blob) => tx("pieces", "readwrite", (s) => s.put(blob, id + ":" + String(off).padStart(15, "0")));
   const piecesOf = (id) => tx("pieces", "readonly", (s) => s.getAll(IDBKeyRange.bound(id + ":", id + ":￿")));
   const dropPieces = (id) => tx("pieces", "readwrite", (s) => s.delete(IDBKeyRange.bound(id + ":", id + ":￿"))).catch(() => {});
@@ -70,9 +72,10 @@
     const speed = j.speed || 0;
     const msg = {
       checking: "Tasting the link…",
+      queued: "In the queue. Starts when a spot frees up.",
       downloading: `${pct}% · ${fmtBytes(got)}${j.size ? " of " + fmtBytes(j.size) : ""} · ${fmtBytes(speed)}/s ${j.size && speed ? "· " + fmtTime((j.size - got) / speed) : ""}`,
       paused: `Paused at ${pct}% · ${fmtBytes(got)}${j.size ? " of " + fmtBytes(j.size) : ""}`,
-      done: `Done · ${fmtBytes(j.size || got)}`,
+      done: `Done · ${fmtBytes(j.size || got)}${j.saved ? " · saved" : ""}`,
       blocked: "This site doesn't let other websites fetch its files. Open it directly, or send it to your phone.",
       failed: j.error || "Couldn't download this link."
     }[j.status] || "";
@@ -87,13 +90,14 @@
     });
     segs.hidden = j.status === "blocked" || j.status === "checking";
     // Buttons
-    const want = j.status === "downloading" ? ["pause", "x"] : j.status === "paused" ? ["resume", "x"] : j.status === "done" ? ["save", "x"] : j.status === "blocked" || j.status === "failed" ? ["open", "phone", "x"] : ["x"];
+    const want = j.status === "downloading" ? ["pause", "x"] : j.status === "paused" ? ["resume", "x"] : j.status === "queued" ? ["now", "x"]
+      : j.status === "done" ? ["save", "x"] : j.status === "failed" ? ["retry", "open", "x"] : j.status === "blocked" ? ["open", "phone", "x"] : ["x"];
     if (acts.dataset.set !== want.join()) {
       acts.dataset.set = want.join(); acts.innerHTML = "";
-      const label = { pause: "Pause", resume: "Resume", save: "Save", open: "Open link", phone: "To phone", x: "×" };
+      const label = { pause: "Pause", resume: "Resume", save: "Save", open: "Open link", phone: "To phone", retry: "Retry", now: "Start now", x: "×" };
       want.forEach((k) => {
         const b = document.createElement("button");
-        b.type = "button"; b.className = k === "x" ? "dl-x" : "mini" + (k === "save" || k === "resume" ? "" : " ghost");
+        b.type = "button"; b.className = k === "x" ? "dl-x" : "mini" + (k === "save" || k === "resume" || k === "retry" ? "" : " ghost");
         b.textContent = label[k];
         if (k === "x") b.setAttribute("aria-label", "Remove " + j.name);
         b.addEventListener("click", () => act(j, k, b));
@@ -105,13 +109,21 @@
   };
 
   const act = (j, k, b) => {
-    if (k === "pause") pause(j);
-    else if (k === "resume") run(j);
+    if (k === "pause") { pause(j); next(); }
+    else if (k === "resume" || k === "retry") { j.error = null; enqueue(j); }
+    else if (k === "now") run(j);
     else if (k === "save") saveFile(j, b);
     else if (k === "open") window.open(j.url, "_blank", "noopener");
     else if (k === "phone") showQr(j);
-    else if (k === "x") { pause(j); jobs.splice(jobs.indexOf(j), 1); j.el.remove(); tx("jobs", "readwrite", (s) => s.delete(j.id)).catch(() => {}); dropPieces(j.id); render(); }
+    else if (k === "x") { remove(j); next(); }
   };
+
+  const remove = (j) => { pause(j); jobs.splice(jobs.indexOf(j), 1); j.el.remove(); tx("jobs", "readwrite", (s) => s.delete(j.id)).catch(() => {}); dropPieces(j.id); render(); };
+
+  // The queue: at most MAX_ACTIVE files at once, the others wait their turn.
+  const activeCount = () => jobs.filter((j) => j.status === "downloading" || j.status === "checking").length;
+  const enqueue = (j) => { if (activeCount() < MAX_ACTIVE) run(j); else { j.status = "queued"; saveJob(j); draw(j); } };
+  const next = () => { const q = jobs.find((j) => j.status === "queued"); if (q && activeCount() < MAX_ACTIVE) { run(q); next(); } };
 
   const pause = (j) => { (j.ctrls || []).forEach((c) => c.abort()); j.ctrls = []; if (j.status === "downloading") { j.status = "paused"; j.speed = 0; saveJob(j); draw(j); } };
 
@@ -124,6 +136,9 @@
     } catch (e) { /* fall through to the range check */ }
     const ctrl = new AbortController();
     const r = await fetch(j.url, { headers: { Range: "bytes=0-0" }, signal: ctrl.signal });
+    const cd = r.headers.get("content-disposition") || "";
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd);
+    if (m) { try { j.name = decodeURIComponent(m[1]).replace(/[\\/:*?"<>|]+/g, "_"); if (j.el) j.el.querySelector(".name").textContent = j.name; } catch (e) {} }
     if (r.status === 206) {
       ranges = true;
       const cr = r.headers.get("content-range");
@@ -150,17 +165,21 @@
         else { const step = Math.ceil(j.size / n); j.parts = Array.from({ length: n }, (_, i) => ({ start: i * step, end: Math.min(j.size - 1, (i + 1) * step - 1), got: 0 })); }
         saveJob(j);
       }
+      if (j.parts.some((p) => p.got > 0)) j.everGot = true;
       startSpeed(j);
       await Promise.all(j.parts.map((p) => (p.whole ? wholePart(j, p) : rangePart(j, p))));
       if (j.status !== "downloading") return;
       j.status = "done"; j.speed = 0; saveJob(j); draw(j);
       window.Anteater?.say?.("Burp. " + j.name + " is ready.", false);
+      autoSave(j);
+      next();
     } catch (e) {
       if (e.name === "AbortError") return;
       if (e.name === "TypeError" && !e.http) { j.status = "blocked"; }
       else { j.status = "failed"; j.error = e.name === "QuotaExceededError" ? "Your browser ran out of storage for this file. Use the Anteater app for big files." : (e.message || "Couldn't download this link."); }
       (j.ctrls || []).forEach((c) => c.abort());
       j.speed = 0; saveJob(j); draw(j);
+      next();
     }
   };
 
@@ -169,13 +188,30 @@
     p.got = p.got || 0;
     while (j.status === "downloading" && p.start + p.got <= p.end) {
       const from = p.start + p.got, to = Math.min(p.end, from + PIECE - 1);
-      const ctrl = new AbortController(); j.ctrls.push(ctrl);
-      const r = await fetch(j.url, { headers: { Range: `bytes=${from}-${to}` }, signal: ctrl.signal });
-      if (r.status !== 206) throw Object.assign(new Error("The server stopped sending parts (" + r.status + ")."), { http: true });
-      const blob = await readCounting(j, r);
+      const blob = await withRetry(j, async () => {
+        const ctrl = new AbortController(); j.ctrls.push(ctrl);
+        const r = await fetch(j.url, { headers: { Range: `bytes=${from}-${to}` }, signal: ctrl.signal });
+        if (r.status !== 206) throw Object.assign(new Error("The server stopped sending parts (" + r.status + ")."), { http: true, status: r.status });
+        const b = await readCounting(j, r);
+        if (b.size !== to - from + 1) throw Object.assign(new Error("A piece came back short."), { http: true, status: 0 });
+        return b;
+      });
       await putPiece(j.id, from, blob);
-      p.got += blob.size;
+      p.got += blob.size; j.everGot = true;
       saveJob(j); draw(j);
+    }
+  };
+
+  // Try a piece again after a dropped connection or a busy server, waiting longer each time.
+  const withRetry = async (j, fn) => {
+    for (let i = 0; ; i++) {
+      try { return await fn(); }
+      catch (e) {
+        if (e.name === "AbortError" || j.status !== "downloading") throw e;
+        const temporary = !e.http || e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
+        if (!temporary || i >= RETRIES - 1 || (!j.everGot && !e.http)) throw e;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
+      }
     }
   };
 
@@ -243,6 +279,26 @@
     } finally { btn.disabled = false; }
   };
 
+  // Like IDM, a finished file is handed to the browser's downloads right away.
+  const autoSave = async (j) => {
+    if (saves.get() >= FREE_SAVES && ENFORCE_LIMIT) { draw(j); return; }
+    try {
+      const blob = new Blob(await piecesOf(j.id));
+      const url = URL.createObjectURL(blob); const a = document.createElement("a");
+      a.href = url; a.download = j.name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      j.saved = true; saves.add(); draw(j);
+    } catch (e) { /* the Save button is still there */ }
+  };
+
+  const pauseAll = $("dl-pauseall"), clearDone = $("dl-clear");
+  if (pauseAll) pauseAll.addEventListener("click", () => {
+    const running = jobs.filter((j) => j.status === "downloading" || j.status === "queued");
+    if (running.length) { running.forEach((j) => { if (j.status === "queued") { j.status = "paused"; saveJob(j); draw(j); } else pause(j); }); pauseAll.textContent = "Resume all"; }
+    else { jobs.filter((j) => j.status === "paused").forEach(enqueue); pauseAll.textContent = "Pause all"; }
+  });
+  if (clearDone) clearDone.addEventListener("click", () => { jobs.filter((j) => j.status === "done").forEach(remove); });
+
   // QR code so the phone can open the same link (for example, in the Anteater app).
   const showQr = (j) => {
     const box = $("dl-qr");
@@ -257,13 +313,13 @@
   const add = (url) => {
     if (jobs.some((j) => j.url === url && j.status !== "done")) { window.Anteater?.say?.("Already chewing that one.", false); return; }
     const j = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), url, name: nameFrom(url), size: null, status: "paused", created: Date.now() };
-    jobs.push(j); row(j); run(j);
+    jobs.push(j); row(j); enqueue(j);
     window.Anteater?.showBar?.();
   };
 
   // Bring back downloads from earlier visits, paused where they stopped.
   tx("jobs", "readonly", (s) => s.getAll()).then((saved) => {
-    (saved || []).sort((a, b) => a.created - b.created).forEach((j) => { if (j.status === "downloading" || j.status === "checking") j.status = "paused"; jobs.push(j); row(j); });
+    (saved || []).sort((a, b) => a.created - b.created).forEach((j) => { if (j.status === "downloading" || j.status === "checking" || j.status === "queued") j.status = "paused"; jobs.push(j); row(j); });
     render();
   }).catch(render);
   render();

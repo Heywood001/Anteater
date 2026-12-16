@@ -64,6 +64,7 @@ FOOT = f"""<footer>
       <a href="{FB}" rel="noopener">Facebook</a>
       <a href="{REL}" rel="noopener">All releases</a>
     </nav>
+    <p class="sisters">More from ATLAS: <a href="https://jazawatu.co.ke" rel="noopener">Jaza Watu</a> · <a href="https://unbiasedplanet.co.ke" rel="noopener">Unbiased Planet</a></p>
   </div>
 </footer>
 """
@@ -163,7 +164,7 @@ HOME = f"""<main id="main" class="page">
 </main>
 
 <aside class="dlbar" id="dlbar" aria-label="Download bar" aria-hidden="true">
-  <div class="dlbar-head"><b>⇣ Download bar</b><span class="count" id="dlbar-count">empty</span><button type="button" id="dlbar-close" aria-label="Hide the download bar">×</button></div>
+  <div class="dlbar-head"><b>⇣ Download bar</b><span class="count" id="dlbar-count">empty</span><button type="button" class="dl-head-btn" id="dl-pauseall">Pause all</button><button type="button" class="dl-head-btn" id="dl-clear">Clear done</button><button type="button" id="dlbar-close" aria-label="Hide the download bar">×</button></div>
   <ul id="dlbar-list"></ul>
 </aside>
 <button class="droptarget" id="droptarget" type="button" aria-label="Anteater drop target: drag a link here to download it, or tap to show the download bar">

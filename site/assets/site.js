@@ -105,18 +105,19 @@
     return d + "Z";
   };
   const strands = (R, A, k, count, color, w) => Array.from({ length: count }, (_, i) =>
-    `<path d="${wave(R, A, k, i * 0.55)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity=".9"/>`).join("");
+    `<path class="rm-s rm-s${i}" d="${wave(R, A, k, i * 0.55)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity=".9"/>`).join("");
   let uid = 0;
   const rachaelMark = () => {
     const id = "rq" + (++uid);
     return `<svg class="rmark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
       <defs><radialGradient id="${id}" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="#d8fff0"/><stop offset=".28" stop-color="#46d6a0"/><stop offset=".75" stop-color="#1c7a5c"/><stop offset="1" stop-color="#0d3d2f"/></radialGradient></defs>
       <circle cx="50" cy="50" r="48" fill="#06231b" stroke="#1d5c49" stroke-width="1"/>
-      <circle cx="50" cy="50" r="45.5" fill="none" stroke="#a08a3c" stroke-width="1.2" stroke-dasharray="1 2.2"/>
+      <circle class="rm-halo" cx="50" cy="50" r="47" fill="none" stroke="#46d6a0" stroke-width="1.6" stroke-opacity=".0"/>
+      <circle class="rm-dots" cx="50" cy="50" r="45.5" fill="none" stroke="#a08a3c" stroke-width="1.2" stroke-dasharray="1 2.2"/>
       <g class="rm-out">${strands(38, 3.2, 18, 4, "#6fe0b8", .9)}</g>
       <g class="rm-in">${strands(28, 2.6, 12, 3, "#9c8a3e", .8)}</g>
       <circle class="rm-orb" cx="50" cy="50" r="17" fill="url(#${id})"/>
-      <ellipse cx="44" cy="44" rx="5.5" ry="3.8" fill="#fff" fill-opacity=".45"/><circle cx="42.6" cy="43.4" r="1.6" fill="#fff"/>
+      <g class="rm-shine"><ellipse cx="44" cy="44" rx="5.5" ry="3.8" fill="#fff" fill-opacity=".45"/><circle cx="42.6" cy="43.4" r="1.6" fill="#fff"/></g>
     </svg>`;
   };
   const btn = document.createElement("button");
