@@ -35,8 +35,17 @@
 
   // ---------- Jobs ----------
   const jobs = [];
+  const dropT = $("droptarget");
   const render = () => {
     const active = jobs.filter((j) => j.status === "downloading" || j.status === "checking").length;
+    if (dropT) {
+      // The drop target's ring fills with the total progress of active downloads, like IDM's.
+      const run = jobs.filter((j) => j.status === "downloading" && j.size);
+      const size = run.reduce((a, j) => a + j.size, 0);
+      const got = run.reduce((a, j) => a + (j.parts ? j.parts.reduce((x, p) => x + (p.got || 0), 0) : 0), 0);
+      dropT.style.setProperty("--p", size ? Math.round((got / size) * 100) : 0);
+      dropT.classList.toggle("busy", active > 0);
+    }
     count.textContent = jobs.length ? `${jobs.length} ${jobs.length === 1 ? "file" : "files"}${active ? ` · ${active} active` : ""}` : "empty";
     if (!jobs.length) list.innerHTML = '<li class="empty">Feed the bar a file link and it lines up here.</li>';
     else { const e = list.querySelector(".empty"); if (e) e.remove(); }
@@ -249,6 +258,7 @@
     if (jobs.some((j) => j.url === url && j.status !== "done")) { window.Anteater?.say?.("Already chewing that one.", false); return; }
     const j = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), url, name: nameFrom(url), size: null, status: "paused", created: Date.now() };
     jobs.push(j); row(j); run(j);
+    window.Anteater?.showBar?.();
   };
 
   // Bring back downloads from earlier visits, paused where they stopped.

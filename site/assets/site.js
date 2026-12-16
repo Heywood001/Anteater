@@ -7,8 +7,8 @@
 
   // ---------- Matrix rain (same glyphs and colours as the app) ----------
   const canvas = document.getElementById("rain");
-  if (canvas && canvas.getContext) {
-    const ctx = canvas.getContext("2d");
+  const ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
+  if (ctx) {
     const glyphs = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789ANTEATR<>#$@*";
     const size = 16;
     let drops = [], purple = [], last = 0, speed = 60, party = false;

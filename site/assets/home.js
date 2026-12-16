@@ -18,7 +18,7 @@
     "Night bundles were made for me.", "I don't sleep. I digest.", "Feed me after midnight. Nothing bad happens. Promise.",
     "Some collect stamps. I collect links.", "I chew in several parts at once. Very polite.", "Long link? Long slurp.",
     "Short link? Snack size.", "Error 404: hunger not found. Kidding, I'm starving.", "I speak fluent https.",
-    "My favourite letters: www.", "Copy. Paste. Feast.", "Every link deserves a home. Mine is a hole.",
+    "My favourite letters: www.", "Copy. Paste. Feast.", "Every link deserves a home. Mine is this bar.",
     "Kenya's hungriest downloader.", "I'm on a seafood diet. I see links, I eat them.", "Feed me, Seymour. I mean, Heywood.",
     "Still hungry. Always hungry.", "Download speed: hungry.", "Pole pole? Not me. Haraka haraka.",
     "I eat links so you don't have to.", "Matrix rain is just my crumbs.", "Wifi detected. Appetite rising.",
@@ -30,7 +30,7 @@
     "There is no spoon. There is only the link.", "Red pill or blue pill? I'll eat both.",
     "Bigfoot is real. He just can't find the download button.", "The moon landing was filmed. I have the MP4.",
     "Birds aren't real. Links are.", "Someone in your house is reading this right now.", "You have been chosen. Feed the hole.",
-    "Psst. Try typing illuminati into the box.", "Psst. Tap the hole seven times.", "The cake is a lie. The link is real.",
+    "Psst. Try typing illuminati into the box.", "Psst. Tap my name seven times.", "The cake is a lie. The link is real.",
     "I've seen things you people wouldn't believe. Mostly cat videos.", "Error: reality.exe has stopped responding.",
     "This message will self-destruct in 5 seconds. Just kidding.", "Somewhere, a UFO is buffering.",
     "Lizard people prefer torrents. I've checked.", "The truth is out there. So are your links.",
@@ -91,15 +91,67 @@
     input.placeholder = on ? "Paste a magnet link…" : "Paste a link and feed me…";
     try { localStorage.setItem("ae-torrent", on ? "1" : "0"); } catch (e) {}
   };
+  const drop = $("droptarget");
   const setBar = (on) => {
     tBar.setAttribute("aria-pressed", String(on));
     bar.classList.toggle("on", on);
+    if (drop) drop.classList.toggle("on", on);
     bar.setAttribute("aria-hidden", String(!on));
     try { localStorage.setItem("ae-bar", on ? "1" : "0"); } catch (e) {}
   };
   tTorrent.addEventListener("click", () => { const on = tTorrent.getAttribute("aria-pressed") !== "true"; setTorrent(on); sayNow(on ? "Torrent mode on. Magnets taste like candy." : "Back to regular links. Still hungry.", false); });
   tBar.addEventListener("click", () => { const on = tBar.getAttribute("aria-pressed") !== "true"; setBar(on); sayNow(on ? "Download bar on. Links you feed me line up down there." : "Bar hidden. Your queue is safe with me.", false); });
-  $("dlbar-close").addEventListener("click", () => setBar(false));
+  $("dlbar-close").addEventListener("click", () => { bar.classList.remove("on"); bar.setAttribute("aria-hidden", "true"); });
+  A.showBar = () => { bar.classList.add("on"); bar.setAttribute("aria-hidden", "false"); };
+
+  // ---------- IDM-style floating drop target ----------
+  // Drag it anywhere. Drop a link on it (or anywhere on the page) to download.
+  // Tap it to show or hide the download bar. Paste a link anywhere on the page too.
+  const eat = (text) => { input.value = text.trim(); feedForm.requestSubmit ? feedForm.requestSubmit() : feedForm.dispatchEvent(new Event("submit", { cancelable: true })); };
+  const linkFrom = (dt) => {
+    const uri = (dt.getData("text/uri-list") || "").split(/\r?\n/).find((l) => l && !l.startsWith("#"));
+    return (uri || dt.getData("text/plain") || "").trim();
+  };
+  if (drop) {
+    try { const p = JSON.parse(localStorage.getItem("ae-drop") || "null"); if (p) { drop.style.left = p.x + "px"; drop.style.top = p.y + "px"; drop.style.right = "auto"; drop.style.bottom = "auto"; } } catch (e) {}
+    let sx = 0, sy = 0, ox = 0, oy = 0, moved = false, down = false;
+    drop.addEventListener("pointerdown", (e) => { down = true; moved = false; sx = e.clientX; sy = e.clientY; const r = drop.getBoundingClientRect(); ox = r.left; oy = r.top; drop.setPointerCapture(e.pointerId); });
+    drop.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      moved = true; drop.classList.add("dragging");
+      const x = Math.max(4, Math.min(innerWidth - 82, ox + dx)), y = Math.max(66, Math.min(innerHeight - 82, oy + dy));
+      Object.assign(drop.style, { left: x + "px", top: y + "px", right: "auto", bottom: "auto" });
+    });
+    drop.addEventListener("pointerup", () => {
+      down = false; drop.classList.remove("dragging");
+      if (moved) { const r = drop.getBoundingClientRect(); try { localStorage.setItem("ae-drop", JSON.stringify({ x: r.left, y: r.top })); } catch (e) {} }
+      else bar.classList.contains("on") ? $("dlbar-close").click() : A.showBar();
+    });
+    ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove("over"); pageDrop.classList.remove("on"); const l = linkFrom(e.dataTransfer); if (l) eat(l); });
+  }
+  // Drop a link anywhere on the home page.
+  const pageDrop = $("page-drop");
+  let dragDepth = 0;
+  const isLinkDrag = (e) => [...(e.dataTransfer?.types || [])].some((t) => t === "text/uri-list" || t === "text/plain");
+  document.addEventListener("dragenter", (e) => { if (!isLinkDrag(e) || e.target.closest?.("#tor-drop")) return; dragDepth++; pageDrop.classList.add("on"); });
+  document.addEventListener("dragleave", () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) pageDrop.classList.remove("on"); });
+  document.addEventListener("dragover", (e) => { if (isLinkDrag(e) && !e.target.closest?.("#tor-drop")) e.preventDefault(); });
+  document.addEventListener("drop", (e) => {
+    dragDepth = 0; pageDrop.classList.remove("on");
+    if (e.target.closest?.("#tor-drop") || !isLinkDrag(e)) return;
+    e.preventDefault(); const l = linkFrom(e.dataTransfer); if (l) eat(l);
+  });
+  // Paste a link anywhere (not inside a box) and it goes straight in, like IDM catching links.
+  document.addEventListener("paste", (e) => {
+    const el = document.activeElement;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+    const t = (e.clipboardData?.getData("text") || "").trim();
+    if (/^(https?:\/\/|magnet:\?|www\.)\S+$/i.test(t)) { e.preventDefault(); eat(t); }
+  });
   try { if (localStorage.getItem("ae-torrent") === "1") setTorrent(true); if (localStorage.getItem("ae-bar") === "1") setBar(true); } catch (e) {}
 
   // ---------- Feeding the hole ----------
@@ -141,13 +193,12 @@
         sayNow("Burp. Excuse me. That was a video.", false);
         return;
       }
-      if (tBar.getAttribute("aria-pressed") === "true" && window.AnteaterLinks) {
+      if (window.AnteaterLinks && !VIDEO_SITES.test(raw)) {
+        if (tBar.getAttribute("aria-pressed") !== "true") setBar(true);
         const url = /^www\./i.test(raw) ? "https://" + raw : raw;
         window.AnteaterLinks.add(url);
         setReply("In the download bar now. Big files come in 6 parts at once.");
         sayNow("Yum. Chewing in 6 parts.", false);
-      } else {
-        setReply("Tasty. Turn on the Download bar below and I'll line it up for you.");
       }
     });
   });
@@ -171,12 +222,13 @@
   }
   // Tap the hole seven times.
   let taps = 0, tapTimer = null;
-  wrap.addEventListener("click", (e) => {
-    if (e.target.closest("form")) return;
+  const title = document.querySelector(".ov-title");
+  title.style.cursor = "pointer";
+  title.addEventListener("click", (e) => {
     taps++; clearTimeout(tapTimer); tapTimer = setTimeout(() => { taps = 0; }, 2500);
     wrap.classList.remove("ouch"); void wrap.offsetWidth; wrap.classList.add("ouch");
     if (taps === 7) { taps = 0; sayNow("Ouch! I eat links, not fingers.", true); A.rainParty && A.rainParty(6000); }
-    else if (taps === 1) { input.focus(); }
+
   });
   // The old cheat code: up up down down left right left right b a.
   const code = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
