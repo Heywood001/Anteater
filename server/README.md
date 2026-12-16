@@ -23,7 +23,7 @@ amount must be exactly KES 20. Phone numbers are not stored.
 3. **Vercel:** import this repository with `server` as the root folder, then add
    these environment variables yourself in the Vercel project settings:
    - `PAYSTACK_SECRET_KEY` (Paystack, Settings, API Keys)
-   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Supabase, Project Settings, API)
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Supabase, Project Settings, API Keys: the secret or service_role key)
 4. In Paystack, Settings, API Keys & Webhooks, set the webhook address to
    `https://<your-vercel-address>/api/paystack-webhook`.
 5. Put `https://<your-vercel-address>` in `android/.../PlanConfig.kt` as `BACKEND_URL`
