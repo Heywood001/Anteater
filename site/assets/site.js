@@ -77,16 +77,16 @@
   const ANSWERS = [
     { keys: ["install", "apk", "how do i get", "setup", "set up", "unknown", "allow"], text: "Tap Download for Android, open the file, allow installs from your browser if Android asks, then tap Install. The full steps are on the install page.", link: ["How to install", "install.html"] },
     { keys: ["download", "android", "phone", "get the app", "app"], text: "The Android app is one tap away: use Download for Android on the home page. Older phone? Use the button for older phones.", link: ["Go to downloads", "index.html#get"] },
-    { keys: ["pc", "computer", "laptop", "windows", "mac", "desktop"], text: "There's no PC app yet. On a computer, the web tools on the home page work in Chrome or Edge, starting this week.", link: ["Home page tools", "index.html#tools"] },
+    { keys: ["pc", "computer", "laptop", "windows", "mac", "desktop"], text: "There's no PC app yet. On a computer, the torrent eater and the download bar on the home page work in Chrome, Edge or Firefox.", link: ["Home page tools", "index.html#tools"] },
     { keys: ["price", "pay", "cost", "free", "ksh", "kes", "money", "mpesa", "m-pesa", "unlimited", "day pass", "sign in", "signin", "login", "log in", "account"], text: "Your first 5 downloads are free. After that you sign in, and KES 20 by M-Pesa gives you unlimited downloads for a whole day.", link: ["See pricing", "pricing.html"] },
-    { keys: ["torrent", "magnet", "seed", "peer"], text: "Turn on Torrent link eater on the home page and feed the hole a magnet link. The torrent eater opens on Thursday.", link: ["Open the toggles", "index.html#tools"] },
-    { keys: ["idm", "bar", "fast", "resume", "pause", "queue", "many links", "batch"], text: "Turn on the Download bar on the home page. It's like IDM: files come in several parts at once, and you can pause and resume. It opens on Friday.", link: ["Open the toggles", "index.html#tools"] },
+    { keys: ["torrent", "magnet", "seed", "peer"], text: "Turn on Torrent link eater on the home page, then feed the bar a magnet link or drop a .torrent file. It downloads in your browser from people sharing over the web.", link: ["Open the toggles", "index.html#tools"] },
+    { keys: ["idm", "bar", "fast", "resume", "pause", "queue", "many links", "batch"], text: "Turn on the Download bar on the home page and feed the bar a file link. Like IDM, big files come in 6 parts at once, and you can pause and resume, even after closing the tab. Some sites block web downloads; then use Open link or To phone.", link: ["Open the toggles", "index.html#tools"] },
     { keys: ["youtube", "tiktok", "instagram", "facebook video", "twitter", "x.com", "video", "mp3", "mp4", "song", "music", "audio"], text: "Video and music links eat best in the Android app: paste the link, pick MP4 or MP3, and tap Feed it.", link: ["What the app does", "features.html"] },
     { keys: ["about", "who", "atlas", "made", "owner", "company"], text: "Anteater is made in Kenya by ATLAS LLC. The story is on the about page.", link: ["About us", "about.html"] },
     { keys: ["contact", "help", "support", "talk", "message", "whatsapp", "email"], text: "You can message us on the Ant Eater App Facebook page. I'll keep helping here too.", link: ["Facebook page", "https://www.facebook.com/profile.php?id=61597638749184"] },
     { keys: ["copyright", "takedown", "dmca", "legal", "pirat", "illegal", "allowed"], text: "Only download what you have the right to save. Anteater doesn't host or list any videos or torrents. Copyright owners can reach us through the takedown section.", link: ["Terms and takedowns", "terms.html#takedown"] },
     { keys: ["privacy", "data", "track", "cookie", "safe", "virus", "malware"], text: "Your links and files stay on your device. The app has no ads or trackers, and only comes from this site or our GitHub page.", link: ["Privacy", "privacy.html"] },
-    { keys: ["feature", "what can", "what does", "do"], text: "Anteater saves videos and songs from links, and this week it learns torrents and fast IDM-style downloads.", link: ["All features", "features.html"] },
+    { keys: ["feature", "what can", "what does", "do"], text: "The app saves videos and songs from links. On the website, the torrent eater downloads magnet links and the download bar pulls big files in 6 parts, like IDM.", link: ["All features", "features.html"] },
     { keys: ["illuminati"], text: "The Illuminati asked me to tell you nothing. So: nothing. 👁️" },
     { keys: ["alien", "ufo"], text: "Aliens? Never heard of them. Please ignore the spaceship parked behind the hole." },
     { keys: ["rachael", "who are you", "your name"], text: "I'm Rachael, Anteater's guide. I know where everything on this site lives." },
@@ -95,19 +95,43 @@
   ];
   const CHIPS = [["How do I install?", "install"], ["Is it free?", "price"], ["Torrents", "torrent"], ["On a PC?", "pc"], ["Contact", "contact"], ["About us", "about"]];
 
+  // Rachael's mark, the same orb and woven rings as on Jaza Watu.
+  const wave = (R, A, k, phase, n = 240) => {
+    let d = "";
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * Math.PI * 2, r = R + A * Math.sin(k * t + phase);
+      d += (i ? "L" : "M") + (50 + r * Math.cos(t)).toFixed(2) + " " + (50 + r * Math.sin(t)).toFixed(2);
+    }
+    return d + "Z";
+  };
+  const strands = (R, A, k, count, color, w) => Array.from({ length: count }, (_, i) =>
+    `<path d="${wave(R, A, k, i * 0.55)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity=".9"/>`).join("");
+  let uid = 0;
+  const rachaelMark = () => {
+    const id = "rq" + (++uid);
+    return `<svg class="rmark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+      <defs><radialGradient id="${id}" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="#d8fff0"/><stop offset=".28" stop-color="#46d6a0"/><stop offset=".75" stop-color="#1c7a5c"/><stop offset="1" stop-color="#0d3d2f"/></radialGradient></defs>
+      <circle cx="50" cy="50" r="48" fill="#06231b" stroke="#1d5c49" stroke-width="1"/>
+      <circle cx="50" cy="50" r="45.5" fill="none" stroke="#a08a3c" stroke-width="1.2" stroke-dasharray="1 2.2"/>
+      <g class="rm-out">${strands(38, 3.2, 18, 4, "#6fe0b8", .9)}</g>
+      <g class="rm-in">${strands(28, 2.6, 12, 3, "#9c8a3e", .8)}</g>
+      <circle class="rm-orb" cx="50" cy="50" r="17" fill="url(#${id})"/>
+      <ellipse cx="44" cy="44" rx="5.5" ry="3.8" fill="#fff" fill-opacity=".45"/><circle cx="42.6" cy="43.4" r="1.6" fill="#fff"/>
+    </svg>`;
+  };
   const btn = document.createElement("button");
   btn.className = "rachael-btn";
   btn.type = "button";
   btn.setAttribute("aria-label", "Ask Rachael, the Anteater guide");
   btn.setAttribute("aria-expanded", "false");
-  btn.textContent = "R";
+  btn.innerHTML = rachaelMark() + "<span>Ask Rachael</span>";
   const hint = document.createElement("div");
   hint.className = "rachael-hint";
   hint.textContent = "Lost? Ask Rachael.";
   const panel = document.createElement("section");
   panel.className = "rachael";
   panel.setAttribute("aria-label", "Rachael, the Anteater guide");
-  panel.innerHTML = '<header><span class="av" aria-hidden="true">R</span><div><b>Rachael</b><small>Anteater guide</small></div><button type="button" aria-label="Close Rachael">×</button></header>' +
+  panel.innerHTML = '<header><span class="av">' + rachaelMark() + '</span><div><b>Rachael</b><small>Anteater guide</small></div><button type="button" aria-label="Close Rachael">×</button></header>' +
     '<div class="log" aria-live="polite"></div><div class="chips"></div>' +
     '<form><input type="text" placeholder="Ask me anything…" aria-label="Ask Rachael"><button type="submit">Ask</button></form>';
   document.body.append(hint, panel, btn);

@@ -70,73 +70,15 @@
     type();
   };
   const sayNow = (text, egg) => typeLine({ text, egg });
+  A.say = sayNow;
   if (quip) { quipText.textContent = ""; setTimeout(() => typeLine({ text: "I eat links.", egg: false }), 400); }
 
-  // ---------- The hole and the links flying into it ----------
-  const wrap = $("portal"), fx = $("feed-fx");
-  const center = () => { const r = wrap.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; };
-  const gulp = () => { wrap.classList.remove("gulp"); void wrap.offsetWidth; wrap.classList.add("gulp"); };
-
+  // ---------- The oval stays still; the link bar does the eating ----------
+  // Its edge turns like the rings in the app, and speeds up while it chews.
+  const wrap = $("portal"), feedForm = $("feed");
   let torrentMode = false;
-  if (fx && fx.getContext && !reduceMotion) {
-    const ctx = fx.getContext("2d");
-    const WEB = ["https://", "www.", ".mp4", "http://", ".mp3", "bit.ly/", ".zip", "?v=", ".com/", "watch", "/video/", ".pdf", ".apk", "share", "link"];
-    const MAG = ["magnet:?xt=", "urn:btih:", ".torrent", "&dn=", "&tr=", "seed", "peer", "wss://", "magnet:"];
-    let bits = [], last = 0;
-    const size = () => { const r = fx.getBoundingClientRect(); const d = Math.min(devicePixelRatio || 1, 2); fx.width = r.width * d; fx.height = r.height * d; ctx.setTransform(d, 0, 0, d, 0, 0); };
-    size(); addEventListener("resize", size);
-    const spawn = () => {
-      const r = fx.getBoundingClientRect();
-      const words = torrentMode ? MAG : WEB;
-      const ang = Math.random() * Math.PI * 2;
-      const dist = Math.max(r.width, r.height) * (0.45 + Math.random() * 0.25);
-      bits.push({ text: words[Math.floor(Math.random() * words.length)], ang, dist, spin: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 0.8), life: 0, purple: torrentMode ? Math.random() < 0.7 : Math.random() < 0.25 });
-    };
-    const draw = (t) => {
-      const dt = Math.min(50, t - last || 16); last = t;
-      const r = fx.getBoundingClientRect();
-      const c = center();
-      const cx = c.x - r.left, cy = c.y - r.top;
-      ctx.clearRect(0, 0, r.width, r.height);
-      if (bits.length < 14 && Math.random() < 0.08) spawn();
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      bits = bits.filter((b) => {
-        b.life += dt;
-        b.dist *= 1 - 0.0016 * dt;
-        b.ang += 0.0011 * dt * b.spin * (1 + 160 / (b.dist + 20));
-        const x = cx + Math.cos(b.ang) * b.dist * 1.45, y = cy + Math.sin(b.ang) * b.dist * 0.6;
-        const scale = Math.max(0.15, Math.min(1, b.dist / 220));
-        ctx.globalAlpha = Math.min(1, b.life / 400) * Math.min(1, b.dist / 60);
-        ctx.font = `${Math.round(15 * scale + 4)}px monospace`;
-        ctx.fillStyle = b.purple ? "#c99bff" : "#2bff6a";
-        ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
-        ctx.fillText(b.text, x, y);
-        if (b.dist < 22) { if (Math.random() < 0.35) gulp(); return false; }
-        return true;
-      });
-      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-      if (!document.hidden) requestAnimationFrame(draw);
-    };
-    requestAnimationFrame(draw);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) requestAnimationFrame(draw); });
-  }
-
-  // Throw a piece of text from the input box into the hole.
-  const throwIn = (text, done) => {
-    if (reduceMotion || !document.body.animate) { gulp(); done(); return; }
-    const from = $("feed-input").getBoundingClientRect(), to = center();
-    const el = document.createElement("div");
-    el.className = "flying-link";
-    el.textContent = text.length > 38 ? text.slice(0, 36) + "…" : text;
-    el.style.left = from.left + 16 + "px"; el.style.top = from.top + 8 + "px";
-    document.body.append(el);
-    const dx = to.x - (from.left + 16) - el.offsetWidth / 2, dy = to.y - (from.top + 8);
-    el.animate([
-      { transform: "translate(0,0) scale(1) rotate(0)", opacity: 1 },
-      { transform: `translate(${dx * 0.6}px,${dy * 0.7 - 40}px) scale(.8) rotate(200deg)`, opacity: 1, offset: 0.6 },
-      { transform: `translate(${dx}px,${dy}px) scale(0) rotate(540deg)`, opacity: 0 }
-    ], { duration: 900, easing: "cubic-bezier(.5,0,.75,0)" }).onfinish = () => { el.remove(); gulp(); done(); };
-  };
+  const gulp = () => { feedForm.classList.remove("eating"); void feedForm.offsetWidth; feedForm.classList.add("eating"); setTimeout(() => feedForm.classList.remove("eating"), 1600); };
+  const throwIn = (text, done) => { gulp(); setTimeout(done, reduceMotion ? 0 : 520); };
 
   // ---------- Toggles ----------
   const tTorrent = $("toggle-torrent"), tBar = $("toggle-bar"), bar = $("dlbar"), input = $("feed-input");
@@ -144,7 +86,8 @@
     torrentMode = on;
     tTorrent.setAttribute("aria-pressed", String(on));
     document.body.dataset.mode = on ? "torrent" : "";
-    $("portal-sub").textContent = on ? "torrent link eater" : "I eat links.";
+    const tp = $("torrent-panel"); if (tp) tp.hidden = !on;
+    $("portal-sub").textContent = on ? "Torrent link eater" : "I eat links.";
     input.placeholder = on ? "Paste a magnet link…" : "Paste a link and feed me…";
     try { localStorage.setItem("ae-torrent", on ? "1" : "0"); } catch (e) {}
   };
@@ -158,23 +101,6 @@
   tBar.addEventListener("click", () => { const on = tBar.getAttribute("aria-pressed") !== "true"; setBar(on); sayNow(on ? "Download bar on. Links you feed me line up down there." : "Bar hidden. Your queue is safe with me.", false); });
   $("dlbar-close").addEventListener("click", () => setBar(false));
   try { if (localStorage.getItem("ae-torrent") === "1") setTorrent(true); if (localStorage.getItem("ae-bar") === "1") setBar(true); } catch (e) {}
-
-  // ---------- Download bar queue ----------
-  const list = $("dlbar-list"), count = $("dlbar-count");
-  const queue = [];
-  const renderBar = () => {
-    count.textContent = queue.length === 1 ? "1 link waiting" : queue.length + " links waiting";
-    if (!queue.length) { list.innerHTML = '<li class="empty">Feed me a file link and it lines up here.</li>'; return; }
-    list.innerHTML = "";
-    queue.forEach((q) => {
-      const li = document.createElement("li");
-      const n = document.createElement("span"); n.className = "name"; n.textContent = q;
-      const s = document.createElement("span"); s.className = "state"; s.textContent = "Waits for Friday";
-      const tr = document.createElement("span"); tr.className = "track"; tr.innerHTML = "<i></i>";
-      li.append(n, s, tr); list.append(li);
-    });
-  };
-  renderBar();
 
   // ---------- Feeding the hole ----------
   const reply = $("reply");
@@ -195,7 +121,7 @@
     return false;
   };
 
-  $("feed").addEventListener("submit", (e) => {
+  feedForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const raw = input.value.trim();
     if (!raw) { wrap.classList.remove("ouch"); void wrap.offsetWidth; wrap.classList.add("ouch"); setReply("I'm hungry, not psychic. Paste a link first."); return; }
@@ -205,7 +131,7 @@
       const isMagnet = /^magnet:\?/i.test(raw) || /\.torrent(\?|$)/i.test(raw);
       const isUrl = /^https?:\/\/\S+$/i.test(raw) || /^www\.\S+$/i.test(raw);
       if (isMagnet) {
-        if (torrentMode) { setReply("Mmm, magnet. The torrent eater opens on Thursday, and this link will work there."); sayNow("Magnet links: crunchy outside, files inside.", false); }
+        if (torrentMode && window.AnteaterTorrent) { setReply("Mmm, magnet. It's downloading below."); sayNow("Magnet links: crunchy outside, files inside.", false); window.AnteaterTorrent.add(raw); $("torrent-panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); }
         else { setReply("That's a magnet link. Turn on Torrent link eater below to feed me those."); }
         return;
       }
@@ -215,11 +141,11 @@
         sayNow("Burp. Excuse me. That was a video.", false);
         return;
       }
-      if (tBar.getAttribute("aria-pressed") === "true") {
-        queue.unshift(raw.length > 80 ? raw.slice(0, 78) + "…" : raw);
-        renderBar();
-        setReply("Queued in the download bar. Fast downloads in parts open on Friday.");
-        sayNow("Yum. Saved for later.", false);
+      if (tBar.getAttribute("aria-pressed") === "true" && window.AnteaterLinks) {
+        const url = /^www\./i.test(raw) ? "https://" + raw : raw;
+        window.AnteaterLinks.add(url);
+        setReply("In the download bar now. Big files come in 6 parts at once.");
+        sayNow("Yum. Chewing in 6 parts.", false);
       } else {
         setReply("Tasty. Turn on the Download bar below and I'll line it up for you.");
       }
@@ -245,13 +171,13 @@
   }
   // Tap the hole seven times.
   let taps = 0, tapTimer = null;
-  wrap.addEventListener("click", () => {
+  wrap.addEventListener("click", (e) => {
+    if (e.target.closest("form")) return;
     taps++; clearTimeout(tapTimer); tapTimer = setTimeout(() => { taps = 0; }, 2500);
     wrap.classList.remove("ouch"); void wrap.offsetWidth; wrap.classList.add("ouch");
     if (taps === 7) { taps = 0; sayNow("Ouch! I eat links, not fingers.", true); A.rainParty && A.rainParty(6000); }
     else if (taps === 1) { input.focus(); }
   });
-  wrap.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); wrap.click(); } });
   // The old cheat code: up up down down left right left right b a.
   const code = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
   let pos = 0;
@@ -264,6 +190,6 @@
   const pc = $("pc-btn");
   if (pc) pc.addEventListener("click", (e) => {
     e.preventDefault();
-    if (A.rachael) { A.rachael.open(true); A.rachael.say("bot", "There's no PC app yet. On a computer, the two tools on this page work in Chrome or Edge, starting this week.", ["See the tools", "#tools"]); }
+    if (A.rachael) { A.rachael.open(true); A.rachael.say("bot", "There's no PC app yet. On a computer, the two tools on this page work in Chrome, Edge or Firefox.", ["See the tools", "#tools"]); }
   });
 }
