@@ -6,7 +6,8 @@ async function rest(path, init = {}) {
     ...init,
     headers: {
       apikey: SUPABASE_KEY,
-      authorization: `Bearer ${SUPABASE_KEY}`,
+      // Older Supabase keys are JWTs and also go in Authorization; newer sb_secret_ keys go only in apikey.
+      ...(SUPABASE_KEY.startsWith("eyJ") ? { authorization: `Bearer ${SUPABASE_KEY}` } : {}),
       "content-type": "application/json",
       prefer: "return=representation",
       ...(init.headers || {}),
