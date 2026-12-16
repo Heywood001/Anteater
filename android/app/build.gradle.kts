@@ -12,7 +12,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = 3
-        versionName = "0.3"
+        versionName = "0.2.1"
     }
 
     // One APK per phone chip type keeps each file about half the size.
