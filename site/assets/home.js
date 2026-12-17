@@ -92,17 +92,23 @@
     try { localStorage.setItem("ae-torrent", on ? "1" : "0"); } catch (e) {}
   };
   const drop = $("droptarget");
+  // The download bar and the drop ring are always on screen, like IDM.
+  // The toggle (and the bar's own arrow) open or close the list of downloads.
+  const barToggle = $("dlbar-close");
   const setBar = (on) => {
     tBar.setAttribute("aria-pressed", String(on));
-    bar.classList.toggle("on", on);
-    if (drop) drop.classList.toggle("on", on);
-    bar.setAttribute("aria-hidden", String(!on));
+    bar.classList.toggle("open", on);
+    barToggle.setAttribute("aria-expanded", String(on));
+    barToggle.textContent = on ? "▾" : "▴";
     try { localStorage.setItem("ae-bar", on ? "1" : "0"); } catch (e) {}
   };
+  bar.classList.add("on"); bar.setAttribute("aria-hidden", "false");
+  if (drop) drop.classList.add("on");
   tTorrent.addEventListener("click", () => { const on = tTorrent.getAttribute("aria-pressed") !== "true"; setTorrent(on); sayNow(on ? "Torrent mode on. Magnets taste like candy." : "Back to regular links. Still hungry.", false); });
-  tBar.addEventListener("click", () => { const on = tBar.getAttribute("aria-pressed") !== "true"; setBar(on); sayNow(on ? "Download bar on. Links you feed me line up down there." : "Bar hidden. Your queue is safe with me.", false); });
-  $("dlbar-close").addEventListener("click", () => { bar.classList.remove("on"); bar.setAttribute("aria-hidden", "true"); });
-  A.showBar = () => { bar.classList.add("on"); bar.setAttribute("aria-hidden", "false"); };
+  tBar.addEventListener("click", () => { const on = tBar.getAttribute("aria-pressed") !== "true"; setBar(on); sayNow(on ? "Download bar open. Your files line up down there." : "Bar folded away. Your queue is safe with me.", false); });
+  barToggle.addEventListener("click", () => setBar(!bar.classList.contains("open")));
+  $("dlbar-title").addEventListener("click", () => setBar(!bar.classList.contains("open")));
+  A.showBar = () => setBar(true);
 
   // ---------- IDM-style floating drop target ----------
   // Drag it anywhere. Drop a link on it (or anywhere on the page) to download.
@@ -127,7 +133,7 @@
     drop.addEventListener("pointerup", () => {
       down = false; drop.classList.remove("dragging");
       if (moved) { const r = drop.getBoundingClientRect(); try { localStorage.setItem("ae-drop", JSON.stringify({ x: r.left, y: r.top })); } catch (e) {} }
-      else bar.classList.contains("on") ? $("dlbar-close").click() : A.showBar();
+      else setBar(!bar.classList.contains("open"));
     });
     ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
     drop.addEventListener("dragleave", () => drop.classList.remove("over"));
@@ -152,7 +158,7 @@
     const t = (e.clipboardData?.getData("text") || "").trim();
     if (/^(https?:\/\/|magnet:\?|www\.)\S+$/i.test(t)) { e.preventDefault(); eat(t); }
   });
-  try { if (localStorage.getItem("ae-torrent") === "1") setTorrent(true); if (localStorage.getItem("ae-bar") === "1") setBar(true); } catch (e) {}
+  try { if (localStorage.getItem("ae-torrent") === "1") setTorrent(true); setBar(localStorage.getItem("ae-bar") !== "0"); } catch (e) { setBar(true); }
 
   // ---------- Feeding the hole ----------
   const reply = $("reply");
@@ -194,7 +200,7 @@
         return;
       }
       if (window.AnteaterLinks && !VIDEO_SITES.test(raw)) {
-        if (tBar.getAttribute("aria-pressed") !== "true") setBar(true);
+        setBar(true);
         const url = /^www\./i.test(raw) ? "https://" + raw : raw;
         window.AnteaterLinks.add(url);
         setReply("In the download bar now. Big files come in 6 parts at once.");

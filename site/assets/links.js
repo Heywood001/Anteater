@@ -30,10 +30,20 @@
     const t = d.transaction(store, mode); const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out && "result" in out ? out.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   }));
-  const saveJob = (j) => tx("jobs", "readwrite", (s) => s.put({ id: j.id, url: j.url, name: j.name, size: j.size, ranges: j.ranges, parts: j.parts, status: j.status === "downloading" || j.status === "checking" ? "paused" : j.status, created: j.created })).catch(() => {});
-  const putPiece = (id, off, blob) => tx("pieces", "readwrite", (s) => s.put(blob, id + ":" + String(off).padStart(15, "0")));
-  const piecesOf = (id) => tx("pieces", "readonly", (s) => s.getAll(IDBKeyRange.bound(id + ":", id + ":￿")));
-  const dropPieces = (id) => tx("pieces", "readwrite", (s) => s.delete(IDBKeyRange.bound(id + ":", id + ":￿"))).catch(() => {});
+  // If the browser won't give us storage (private mode, some in-app viewers), keep pieces
+  // in memory instead: downloads still work, they just can't resume after closing the tab.
+  const mem = { jobs: new Map(), pieces: new Map() };
+  const memKeys = (id) => [...mem.pieces.keys()].filter((k) => k.startsWith(id + ":")).sort();
+  const store = (fn, fallback) => fn().catch(() => fallback());
+  const saveJob = (j) => {
+    const rec = { id: j.id, url: j.url, name: j.name, size: j.size, ranges: j.ranges, parts: j.parts, status: j.status === "downloading" || j.status === "checking" ? "paused" : j.status, created: j.created };
+    return store(() => tx("jobs", "readwrite", (s) => s.put(rec)), () => { mem.jobs.set(j.id, rec); });
+  };
+  const pieceKey = (id, off) => id + ":" + String(off).padStart(15, "0");
+  const putPiece = (id, off, blob) => store(() => tx("pieces", "readwrite", (s) => s.put(blob, pieceKey(id, off))), () => { mem.pieces.set(pieceKey(id, off), blob); });
+  const piecesOf = (id) => store(() => tx("pieces", "readonly", (s) => s.getAll(IDBKeyRange.bound(id + ":", id + ":\uffff"))), () => memKeys(id).map((k) => mem.pieces.get(k)))
+    .then((list) => (list && list.length ? list : memKeys(id).map((k) => mem.pieces.get(k))));
+  const dropPieces = (id) => { memKeys(id).forEach((k) => mem.pieces.delete(k)); return store(() => tx("pieces", "readwrite", (s) => s.delete(IDBKeyRange.bound(id + ":", id + ":\uffff"))), () => {}); };
 
   // ---------- Jobs ----------
   const jobs = [];
@@ -49,7 +59,7 @@
       dropT.classList.toggle("busy", active > 0);
     }
     count.textContent = jobs.length ? `${jobs.length} ${jobs.length === 1 ? "file" : "files"}${active ? ` · ${active} active` : ""}` : "empty";
-    if (!jobs.length) list.innerHTML = '<li class="empty">Feed the bar a file link and it lines up here.</li>';
+    if (!jobs.length) list.innerHTML = '<li class="empty">Nothing downloading yet. Feed the bar above a file link, drop a link on the green ring, or paste one anywhere. <button type="button" class="mini" data-try>Try a 6 MB test video</button></li>';
     else { const e = list.querySelector(".empty"); if (e) e.remove(); }
   };
 
@@ -118,7 +128,7 @@
     else if (k === "x") { remove(j); next(); }
   };
 
-  const remove = (j) => { pause(j); jobs.splice(jobs.indexOf(j), 1); j.el.remove(); tx("jobs", "readwrite", (s) => s.delete(j.id)).catch(() => {}); dropPieces(j.id); render(); };
+  const remove = (j) => { pause(j); jobs.splice(jobs.indexOf(j), 1); j.el.remove(); mem.jobs.delete(j.id); tx("jobs", "readwrite", (s) => s.delete(j.id)).catch(() => {}); dropPieces(j.id); render(); };
 
   // The queue: at most MAX_ACTIVE files at once, the others wait their turn.
   const activeCount = () => jobs.filter((j) => j.status === "downloading" || j.status === "checking").length;
@@ -316,6 +326,11 @@
     jobs.push(j); row(j); enqueue(j);
     window.Anteater?.showBar?.();
   };
+
+  // A real test video from this site (20 s, made for testing), so anyone can watch the bar work: 6 parts, pause, resume.
+  const TEST_FILE = "assets/test/anteater-test-clip.mp4";
+  list.addEventListener("click", (e) => { if (e.target.closest("[data-try]")) add(new URL(TEST_FILE, location.href).href); });
+  const tryBtn = $("dl-try-top"); if (tryBtn) tryBtn.addEventListener("click", () => add(new URL(TEST_FILE, location.href).href));
 
   // Bring back downloads from earlier visits, paused where they stopped.
   tx("jobs", "readonly", (s) => s.getAll()).then((saved) => {

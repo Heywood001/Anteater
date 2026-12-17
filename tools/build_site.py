@@ -104,8 +104,8 @@ HOME = f"""<main id="main" class="page">
         </button>
         <button class="toggle" id="toggle-bar" type="button" aria-pressed="false">
           <span class="switch" aria-hidden="true"></span>
-          <span><strong class="t">Download bar <span class="tag live">New</span></strong>
-          <span class="d">Like IDM: a floating drop target you can drag links onto, paste a link anywhere, and big files come in 6 parts with pause and resume.</span></span>
+          <span><strong class="t">Download list <span class="tag live">Open</span></strong>
+          <span class="d">Like IDM: the bar at the bottom of the screen and the green drop ring are always there. Big files come in 6 parts, with pause and resume.</span></span>
         </button>
       </div>
     </div>
@@ -163,11 +163,11 @@ HOME = f"""<main id="main" class="page">
   </section>
 </main>
 
-<aside class="dlbar" id="dlbar" aria-label="Download bar" aria-hidden="true">
-  <div class="dlbar-head"><b>⇣ Download bar</b><span class="count" id="dlbar-count">empty</span><button type="button" class="dl-head-btn" id="dl-pauseall">Pause all</button><button type="button" class="dl-head-btn" id="dl-clear">Clear done</button><button type="button" id="dlbar-close" aria-label="Hide the download bar">×</button></div>
+<aside class="dlbar on" id="dlbar" aria-label="Downloads">
+  <div class="dlbar-head"><b id="dlbar-title" role="button" tabindex="0">⇣ Downloads</b><span class="count" id="dlbar-count">empty</span><button type="button" class="dl-head-btn" id="dl-pauseall">Pause all</button><button type="button" class="dl-head-btn" id="dl-clear">Clear done</button><button type="button" id="dlbar-close" aria-label="Open or close the download list" aria-expanded="false">▴</button></div>
   <ul id="dlbar-list"></ul>
 </aside>
-<button class="droptarget" id="droptarget" type="button" aria-label="Anteater drop target: drag a link here to download it, or tap to show the download bar">
+<button class="droptarget on" id="droptarget" type="button" aria-label="Anteater drop target: drag a link here to download it, or tap to show the download bar">
   <span class="ring"></span><span class="lbl"><span>DROP<small>links here</small></span></span>
 </button>
 <div class="page-drop" id="page-drop" aria-hidden="true">Drop it. I'll eat it.</div>
