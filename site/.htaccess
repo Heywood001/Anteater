@@ -1,5 +1,6 @@
 # Anteater website (Apache / cPanel)
 Options -Indexes
+ErrorDocument 404 /404.html
 RewriteEngine On
 # Always use HTTPS
 RewriteCond %{HTTPS} !=on

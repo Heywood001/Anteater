@@ -56,16 +56,33 @@
     Anteater.rainParty = (ms = 8000) => { party = true; setTimeout(() => { party = false; }, ms); };
   }
 
-  // ---------- Newest app version from GitHub (quietly keeps the fallback) ----------
-  document.querySelectorAll("[data-app-version]").forEach((el) => {
+  // ---------- App facts next to the download button ----------
+  // Built into the page; refreshed from GitHub so a new release shows without a rebuild.
+  const facts = document.querySelectorAll("[data-apk]");
+  if (facts.length) {
     fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((rel) => {
         if (!rel || !rel.tag_name) return;
-        const when = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
-        el.textContent = "Android app " + rel.tag_name + (when ? " · " + when : "");
+        const date = rel.published_at ? new Date(rel.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+        facts.forEach((el) => {
+          const a = (rel.assets || []).find((x) => x.name === el.dataset.apk);
+          if (!a) return;
+          const set = (k, v) => { const n = el.querySelector('[data-f="' + k + '"]'); if (n && v) n.textContent = v; };
+          set("ver", rel.tag_name); set("date", date); set("size", Math.round(a.size / 1048576) + " MB");
+          const sha = (a.digest || "").replace("sha256:", "");
+          const code = el.querySelector('[data-f="sha"]'), btn = el.querySelector(".copy-sha");
+          if (sha && code) { code.textContent = sha.slice(0, 8) + "…" + sha.slice(-6); code.title = sha; if (btn) btn.dataset.sha = sha; }
+        });
       })
       .catch(() => {});
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".copy-sha");
+    if (!b) return;
+    const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.sha).then(done).catch(() => { b.textContent = b.dataset.sha; });
+    else b.textContent = b.dataset.sha;
   });
 
   const year = document.getElementById("year");
@@ -85,7 +102,7 @@
     { keys: ["about", "who", "atlas", "made", "owner", "company"], text: "Anteater is made in Kenya by ATLAS LLC. The story is on the about page.", link: ["About us", "about.html"] },
     { keys: ["contact", "help", "support", "talk", "message", "whatsapp", "email"], text: "You can message us on the Ant Eater App Facebook page. I'll keep helping here too.", link: ["Facebook page", "https://www.facebook.com/profile.php?id=61597638749184"] },
     { keys: ["copyright", "takedown", "dmca", "legal", "pirat", "illegal", "allowed"], text: "Only download what you have the right to save. Anteater doesn't host or list any videos or torrents. Copyright owners can reach us through the takedown section.", link: ["Terms and takedowns", "terms.html#takedown"] },
-    { keys: ["privacy", "data", "track", "cookie", "safe", "virus", "malware"], text: "Your links and files stay on your device. The app has no ads or trackers, and only comes from this site or our GitHub page.", link: ["Privacy", "privacy.html"] },
+    { keys: ["privacy", "data", "track", "cookie", "safe", "virus", "malware"], text: "Your links and files stay on your device. The app has no ad trackers, and only comes from this site or our GitHub page.", link: ["Privacy", "privacy.html"] },
     { keys: ["feature", "what can", "what does", "do"], text: "The app saves videos and songs from links. On the website, the torrent eater downloads magnet links and the download bar pulls big files in 6 parts, like IDM.", link: ["All features", "features.html"] },
     { keys: ["illuminati"], text: "The Illuminati asked me to tell you nothing. So: nothing. 👁️" },
     { keys: ["alien", "ufo"], text: "Aliens? Never heard of them. Please ignore the spaceship parked behind the hole." },

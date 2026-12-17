@@ -1,12 +1,13 @@
 // Anteater torrent link eater: magnet links and .torrent files, downloaded in the browser.
-// Uses WebTorrent (MIT), hosted with the site in assets/vendor/. It reaches peers that
-// share over the web (WebRTC). Files go straight to the visitor's device, never our server.
+// Uses WebTorrent (MIT), which the visitor's browser loads from jsDelivr when they use it,
+// so no torrent software is stored or run on our web host. It reaches peers that share
+// over the web (WebRTC). Files go straight to the visitor's device, never our server.
 {
   const $ = (id) => document.getElementById(id);
   const panel = $("torrent-panel");
   if (!panel) throw new Error("no torrent panel");
   const list = $("tor-list"), note = $("tor-note");
-  const VENDOR = new URL("vendor/webtorrent.min.js", document.currentScript ? document.currentScript.src : location.href).href;
+  const VENDOR = "https://cdn.jsdelivr.net/npm/webtorrent@3.0.21/dist/webtorrent.min.js";
   const TRACKERS = ["wss://tracker.webtorrent.dev", "wss://tracker.openwebtorrent.com", "wss://tracker.btorrent.xyz"];
   globalThis.WEBTORRENT_ANNOUNCE = TRACKERS;
 
@@ -20,27 +21,21 @@
   const isMedia = (name) => /\.(mp4|webm|m4v|mov|mkv|mp3|m4a|ogg|wav|flac)$/i.test(name);
   const setNote = (text) => { note.textContent = text; };
 
-  let client = null, loading = null, swReg = null;
+  let client = null, loading = null;
   const getClient = () => {
     if (client) return Promise.resolve(client);
     if (loading) return loading;
     if (!("RTCPeerConnection" in window)) return Promise.reject(new Error("This browser can't make the web connections torrents need. Try Chrome, Edge or Firefox."));
     setNote("Waking up the torrent eater…");
-    loading = import(VENDOR).then(async (mod) => {
+    loading = import(VENDOR).then((mod) => {
       const WebTorrent = mod.default;
       client = new WebTorrent();
       client.on("error", (err) => setNote("Something went wrong: " + (err && err.message ? err.message : err)));
-      // Play while downloading needs a service worker at the site root. Optional.
-      try {
-        if ("serviceWorker" in navigator && window.isSecureContext) {
-          swReg = await navigator.serviceWorker.register("sw.min.js", { scope: "./" });
-          const ready = (w) => new Promise((res) => { if (w.state === "activated") return res(); w.addEventListener("statechange", () => { if (w.state === "activated") res(); }); });
-          await ready(swReg.installing || swReg.waiting || swReg.active);
-          client.createServer({ controller: swReg });
-        }
-      } catch (e) { swReg = null; }
       setNote("");
       return client;
+    }).catch((e) => {
+      loading = null;
+      throw new Error("Couldn't load the torrent eater. Check your connection and try again.");
     });
     return loading;
   };
@@ -130,8 +125,7 @@
     const el = document.createElement(/\.(mp3|m4a|ogg|wav|flac)$/i.test(f.name) ? "audio" : "video");
     el.controls = true; el.playsInline = true;
     box.append(el);
-    if (swReg) { f.streamTo(el); el.play().catch(() => {}); return; }
-    if (f.progress < 1) { box.textContent = "This browser plays the file once it's fully downloaded."; return; }
+    if (f.progress < 1) { box.textContent = "It plays once it's fully downloaded."; return; }
     el.src = URL.createObjectURL(await f.blob());
   };
 

@@ -14,7 +14,7 @@
     "My diet is 100% hyperlinks.", "Chew. Chew. Download complete.", "Warning: may burp up MP4s.", "Got links? I got appetite.",
     "Paste it, I'll taste it.", "I've never met a link I didn't like.", "Ants are so 2025. Links are the new ants.",
     "I eat links faster than you eat chapati.", "Smaller than a bundle, bigger than an appetite.", "Your link, my lunch.",
-    "Magnet links? Those are dessert.", "No ads. Just appetite.", "Links in, files out. That's the whole recipe.",
+    "Magnet links? Those are dessert.", "No pop-ups. Just appetite.", "Links in, files out. That's the whole recipe.",
     "Night bundles were made for me.", "I don't sleep. I digest.", "Feed me after midnight. Nothing bad happens. Promise.",
     "Some collect stamps. I collect links.", "I chew in several parts at once. Very polite.", "Long link? Long slurp.",
     "Short link? Snack size.", "Error 404: hunger not found. Kidding, I'm starving.", "I speak fluent https.",

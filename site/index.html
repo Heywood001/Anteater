@@ -9,7 +9,11 @@
 <meta property="og:title" content="Anteater: I eat links.">
 <meta property="og:description" content="Anteater eats links: paste or share a link and save the video or song. Free Android app, plus web tools for torrents and fast downloads.">
 <meta property="og:image" content="assets/share.jpg">
+<!-- TODO: set SITE_URL in tools/build_site.py so link previews use a full picture address -->
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Anteater">
+<meta property="og:image:alt" content="Anteater: I eat links. Free Android app and web download tools.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -100,7 +104,8 @@
         <a class="btn btn-ghost" href="https://github.com/Heywood001/Anteater/releases/latest/download/anteater-armv7.apk">Android, older phones</a>
         <a class="btn btn-soon" id="pc-btn" href="#tools">PC: coming soon</a>
       </div>
-      <p class="version" data-app-version>Android app v0.2.1</p>
+      <div class="apk-facts"><div class="apk" data-apk="anteater-arm64.apk"><b>Android</b> <span data-f="ver">v0.2.1</span> · <span data-f="size">55 MB</span> · <span data-f="date">16 Dec 2026</span><br><span class="sha">SHA-256 <code data-f="sha" title="7ca1d49715c7d81d65f82d8aeef288484730c35455ca94e00557325befb84bba">7ca1d497…b84bba</code> <button type="button" class="mini ghost copy-sha" data-sha="7ca1d49715c7d81d65f82d8aeef288484730c35455ca94e00557325befb84bba">Copy</button></span></div><div class="apk" data-apk="anteater-armv7.apk"><b>Older phones</b> <span data-f="ver">v0.2.1</span> · <span data-f="size">49 MB</span> · <span data-f="date">16 Dec 2026</span><br><span class="sha">SHA-256 <code data-f="sha" title="0c02054873a400faaabdf6cd40794c2a511396b7290304fd61850a1fffe2d45e">0c020548…e2d45e</code> <button type="button" class="mini ghost copy-sha" data-sha="0c02054873a400faaabdf6cd40794c2a511396b7290304fd61850a1fffe2d45e">Copy</button></span></div></div>
+      <p class="version">Check a download: the SHA-256 of the file on your phone should match the one shown. <a href="install.html#check">How</a></p>
       <p class="price-line"><b>5 downloads free.</b> Then sign in, and <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
     </div>
   </section>
@@ -139,6 +144,7 @@
     <span>© <span id="year">2026</span> Anteater is a product of ATLAS LLC. Only download what you have the right to save.</span>
     <nav aria-label="Footer">
       <a href="terms.html#takedown">Copyright and takedowns</a>
+      <a href="terms.html#contact">Contact</a>
       <a href="https://www.facebook.com/profile.php?id=61597638749184" rel="noopener">Facebook</a>
       <a href="https://github.com/Heywood001/Anteater/releases" rel="noopener">All releases</a>
     </nav>

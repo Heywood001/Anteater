@@ -9,7 +9,11 @@
 <meta property="og:title" content="How to install · Anteater">
 <meta property="og:description" content="Install the Anteater Android app in four steps.">
 <meta property="og:image" content="assets/share.jpg">
+<!-- TODO: set SITE_URL in tools/build_site.py so link previews use a full picture address -->
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Anteater">
+<meta property="og:image:alt" content="Anteater: I eat links. Free Android app and web download tools.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,6 +46,8 @@
   <li><span>If Android asks, allow installs from your browser, then tap <b>Install</b>.</span></li>
   <li><span>Open Anteater, paste a link and tap <b>Feed it</b>.</span></li>
 </ol>
+<h2 id="check">Check that the file is the real one</h2>
+<p>Every app file has a fingerprint called a SHA-256. The home page shows it next to the download button. On Android, apps like Hash Droid can show the fingerprint of the file you downloaded; on a computer, run <code>certutil -hashfile anteater-arm64.apk SHA256</code> (Windows) or <code>shasum -a 256 anteater-arm64.apk</code> (Mac). If the two match, the file is exactly the one we released.</p>
 <p class="note">Won't install? Try the <a href="https://github.com/Heywood001/Anteater/releases/latest/download/anteater-armv7.apk">version for older phones</a>. Only download Anteater from this website or our <a href="https://github.com/Heywood001/Anteater/releases" rel="noopener">GitHub releases page</a>, so you know it's the real one.</p>
 </div></main>
 <footer>
@@ -49,6 +55,7 @@
     <span>© <span id="year">2026</span> Anteater is a product of ATLAS LLC. Only download what you have the right to save.</span>
     <nav aria-label="Footer">
       <a href="terms.html#takedown">Copyright and takedowns</a>
+      <a href="terms.html#contact">Contact</a>
       <a href="https://www.facebook.com/profile.php?id=61597638749184" rel="noopener">Facebook</a>
       <a href="https://github.com/Heywood001/Anteater/releases" rel="noopener">All releases</a>
     </nav>

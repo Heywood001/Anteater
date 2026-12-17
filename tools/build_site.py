@@ -4,7 +4,15 @@ Run: python3 tools/build_site.py   (no packages needed)"""
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
+import sys, json, urllib.request
+
 FB = "https://www.facebook.com/profile.php?id=61597638749184"
+
+# Set these once the new domain is ready, then run:  python3 tools/build_site.py
+# SITE_URL is used for link previews (WhatsApp, Facebook), the sitemap and robots.txt.
+SITE_URL = ""          # e.g. "https://anteater.co.ke"  (no slash at the end)
+CONTACT_EMAIL = ""     # e.g. "hello@anteater.co.ke"   used for takedown notices and contact
+
 REL = "https://github.com/Heywood001/Anteater/releases"
 APK = REL + "/latest/download/anteater-arm64.apk"
 APK_OLD = REL + "/latest/download/anteater-armv7.apk"
@@ -18,8 +26,42 @@ PAGES = [  # file, nav label, title, description
     ("privacy.html", "Privacy", "Privacy", "How the Anteater app and website handle your data."),
 ]
 
-def head(title, desc, home=False):
+RELEASE_CACHE = Path(__file__).resolve().parent / "release.json"
+
+def release_info():
+    """Newest app release from GitHub: version, date, and each APK's size and SHA-256."""
+    try:
+        req = urllib.request.Request("https://api.github.com/repos/Heywood001/Anteater/releases/latest",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "anteater-site-build"})
+        rel = json.load(urllib.request.urlopen(req, timeout=15))
+        info = {"tag": rel["tag_name"], "date": rel["published_at"][:10],
+                "assets": {a["name"]: {"size": a["size"], "sha256": (a.get("digest") or "").replace("sha256:", "")} for a in rel["assets"]}}
+        RELEASE_CACHE.write_text(json.dumps(info, indent=2))
+        return info
+    except Exception as e:
+        print("release info: using saved copy (" + str(e)[:60] + ")")
+        return json.loads(RELEASE_CACHE.read_text())
+
+def apk_facts(info, name, label):
+    a = info["assets"].get(name, {})
+    mb = f'{a.get("size", 0) / 1048576:.0f} MB' if a.get("size") else ""
+    sha = a.get("sha256", "")
+    import datetime
+    d = datetime.date.fromisoformat(info["date"]).strftime("%-d %b %Y")
+    short = (sha[:8] + "…" + sha[-6:]) if sha else ""
+    return (f'<div class="apk" data-apk="{name}"><b>{label}</b> <span data-f="ver">{info["tag"]}</span> · <span data-f="size">{mb}</span> · <span data-f="date">{d}</span>'
+            + (f'<br><span class="sha">SHA-256 <code data-f="sha" title="{sha}">{short}</code> <button type="button" class="mini ghost copy-sha" data-sha="{sha}">Copy</button></span>' if sha else "") + '</div>')
+
+def contact_html():
+    if CONTACT_EMAIL:
+        return f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
+    return '<mark class="todo">[email address on the new domain goes here]</mark>'
+
+def head(title, desc, home=False, file="index.html"):
     full = "Anteater: I eat links." if home else f"{title} · Anteater"
+    page_url = (SITE_URL + "/" + ("" if file == "index.html" else file)) if SITE_URL else ""
+    og_extra = (f'<meta property="og:image" content="{SITE_URL}/assets/share.jpg">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta property="og:url" content="{page_url}">\n<link rel="canonical" href="{page_url}">\n'
+                if SITE_URL else '<meta property="og:image" content="assets/share.jpg">\n<!-- TODO: set SITE_URL in tools/build_site.py so link previews use a full picture address -->\n')
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -30,8 +72,10 @@ def head(title, desc, home=False):
 <meta name="theme-color" content="#050505">
 <meta property="og:title" content="{full}">
 <meta property="og:description" content="{desc}">
-<meta property="og:image" content="assets/share.jpg">
-<meta property="og:type" content="website">
+{og_extra}<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anteater">
+<meta property="og:image:alt" content="Anteater: I eat links. Free Android app and web download tools.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -61,6 +105,7 @@ FOOT = f"""<footer>
     <span>© <span id="year">2026</span> Anteater is a product of ATLAS LLC. Only download what you have the right to save.</span>
     <nav aria-label="Footer">
       <a href="terms.html#takedown">Copyright and takedowns</a>
+      <a href="terms.html#contact">Contact</a>
       <a href="{FB}" rel="noopener">Facebook</a>
       <a href="{REL}" rel="noopener">All releases</a>
     </nav>
@@ -70,7 +115,7 @@ FOOT = f"""<footer>
 """
 
 def page(file, title, desc, body):
-    html = head(title, desc) + '<body class="inner">\n' + top(file) + \
+    html = head(title, desc, file=file) + '<body class="inner">\n' + top(file) + \
         f'<main id="main" class="page"><div class="wrap doc">\n{body}\n</div></main>\n' + FOOT + \
         '<script src="assets/site.js" defer></script>\n</body>\n</html>\n'
     (SITE / file).write_text(html)
@@ -142,7 +187,8 @@ HOME = f"""<main id="main" class="page">
         <a class="btn btn-ghost" href="{APK_OLD}">Android, older phones</a>
         <a class="btn btn-soon" id="pc-btn" href="#tools">PC: coming soon</a>
       </div>
-      <p class="version" data-app-version>Android app v0.2.1</p>
+      <div class="apk-facts">{{APK_FACTS}}</div>
+      <p class="version">Check a download: the SHA-256 of the file on your phone should match the one shown. <a href="install.html#check">How</a></p>
       <p class="price-line"><b>5 downloads free.</b> Then sign in, and <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
     </div>
   </section>
@@ -179,9 +225,11 @@ HOME = f"""<main id="main" class="page">
 """
 
 def build():
+    info = release_info()
+    facts = apk_facts(info, "anteater-arm64.apk", "Android") + apk_facts(info, "anteater-armv7.apk", "Older phones")
     (SITE / "index.html").write_text(
         head("Home", "Anteater eats links: paste or share a link and save the video or song. Free Android app, plus web tools for torrents and fast downloads.", home=True)
-        + "<body>\n" + top("index.html") + HOME + FOOT
+        + "<body>\n" + top("index.html") + HOME.replace("{APK_FACTS}", facts) + FOOT
         + '<script src="assets/site.js" defer></script>\n<script src="assets/home.js" defer></script>\n<script src="assets/torrent.js" defer></script>\n<script src="assets/vendor/qrcode.js" defer></script>\n<script src="assets/links.js" defer></script>\n</body>\n</html>\n')
 
     page("about.html", "About us", PAGES[0][3], f"""<h1>About us</h1>
@@ -190,7 +238,7 @@ def build():
 <p>Saving a video or a song you're allowed to keep shouldn't mean dodging pop-ups and fake download buttons. Anteater keeps it simple: paste the link, pick MP4 or MP3, and it's on your phone.</p>
 <h2>What we care about</h2>
 <div class="cards">
-  <div class="card"><h3>No ads</h3><p>No banners and no pop-ups, in the app or on this site.</p></div>
+  <div class="card"><h3>No tricks</h3><p>No pop-ups and no fake download buttons, in the app or on this site.</p></div>
   <div class="card"><h3>Your files stay yours</h3><p>Downloads go straight to your device, never through our servers.</p></div>
   <div class="card"><h3>Fair to creators</h3><p>We don't host, list or search for anyone's videos or torrents.</p></div>
   <div class="card"><h3>Built for Kenyan data</h3><p>Fast, light, and made for downloads that survive a dropped connection.</p></div>
@@ -229,6 +277,8 @@ def build():
   <li><span>If Android asks, allow installs from your browser, then tap <b>Install</b>.</span></li>
   <li><span>Open Anteater, paste a link and tap <b>Feed it</b>.</span></li>
 </ol>
+<h2 id="check">Check that the file is the real one</h2>
+<p>Every app file has a fingerprint called a SHA-256. The home page shows it next to the download button. On Android, apps like Hash Droid can show the fingerprint of the file you downloaded; on a computer, run <code>certutil -hashfile anteater-arm64.apk SHA256</code> (Windows) or <code>shasum -a 256 anteater-arm64.apk</code> (Mac). If the two match, the file is exactly the one we released.</p>
 <p class="note">Won't install? Try the <a href="{APK_OLD}">version for older phones</a>. Only download Anteater from this website or our <a href="{REL}" rel="noopener">GitHub releases page</a>, so you know it's the real one.</p>""")
 
     page("pricing.html", "Pricing", PAGES[3][3], """<h1>Pricing</h1>
@@ -263,8 +313,9 @@ def build():
 <p>Anteater is provided as it is. Sites change, links break and downloads sometimes fail. We do our best to keep things working, but we can't promise that every link will work.</p>
 <h2 id="takedown">Copyright and takedowns</h2>
 <p>We respect creators. Anteater hosts no files, but if you believe something on this website or in our app infringes your copyright, tell us. Include what the work is, where you saw it, and how to reach you. We act on notices within 48 hours.</p>
-<!-- TODO(Heywood): add a takedown email address here. Until then, notices go to the Facebook page. -->
-<p>Contact: send us a message on our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
+<p>Send takedown notices by email to {contact_html()}. You can also message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
+<h2 id="contact">Contact</h2>
+<p>Email {contact_html()}, or message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
 <h2>Changes</h2>
 <p>We may update these terms. The date at the top shows the latest version. These terms are governed by the laws of Kenya.</p>""")
 
@@ -274,7 +325,7 @@ def build():
 <h2>The app</h2>
 <ul>
 <li>Your links and files stay on your phone. They don't pass through our servers.</li>
-<li>The app has no ads and no ad trackers.</li>
+<li>The app has no ad trackers. If ads are ever added, this page will say so first.</li>
 <li>If you buy a day pass, we keep a record of the payment and your account so your pass works. Payments go through a payment provider.</li>
 </ul>
 <h2>This website</h2>
@@ -283,12 +334,29 @@ def build():
 <li>The web tools run in your own browser. Files you download with them go straight to your device.</li>
 <li>Your browser remembers which tools you switched on. That stays on your device.</li>
 <li>Rachael, the guide, runs in your browser. What you type to her isn't sent anywhere.</li>
-<li>The download buttons take you to GitHub, which hosts the app file. The site also asks GitHub for the newest version number, and loads its font from Google Fonts.</li>
+<li>The download buttons take you to GitHub, which hosts the app file. The site also asks GitHub for the newest app details and loads its font from Google Fonts. When you use the torrent link eater, your browser loads the WebTorrent tool from jsDelivr.</li>
 <li>Magnet and torrent downloads connect your browser to other people sharing the same file, and they can see your IP address.</li>
 </ul>
 <h2>Contact</h2>
-<p>Questions about your privacy? Send us a message on our <a href="{FB}" rel="noopener">Facebook page</a>.</p>""")
+<p>Questions about your privacy? Email {contact_html()} or message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>""")
+
+def seo_files():
+    robots = "User-agent: *\nAllow: /\nDisallow: /assets/test/\n"
+    files = ["index.html"] + [f for f, *_ in PAGES]
+    if SITE_URL:
+        robots += f"Sitemap: {SITE_URL}/sitemap.xml\n"
+        import datetime
+        today = datetime.date.today().isoformat()
+        urls = "".join(f"  <url><loc>{SITE_URL}/{'' if f == 'index.html' else f}</loc><lastmod>{today}</lastmod></url>\n" for f in files)
+        (SITE / "sitemap.xml").write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n')
+    else:
+        print("sitemap.xml: waiting for SITE_URL")
+    (SITE / "robots.txt").write_text(robots)
+    page("404.html", "Not found", "This page doesn't exist.", """<h1>404: I ate this page</h1>
+<p class="lede">Sorry, this link went down the wrong hole. The page you want isn't here.</p>
+<p><a class="btn btn-main" href="index.html">Back to the home page</a></p>""")
 
 if __name__ == "__main__":
     build()
+    seo_files()
     print("built", sorted(p.name for p in SITE.glob("*.html")))
