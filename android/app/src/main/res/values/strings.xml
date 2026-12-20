@@ -7,7 +7,7 @@
     <string name="cancel">Stop</string>
     <string name="format_video">Video (MP4)</string>
     <string name="format_audio">Audio (MP3)</string>
-    <string name="footer">Anteater is a product of ATLAS LLC</string>
+    <string name="footer">Anteater is a product of ATLAS CAPITAL LLC</string>
     <string name="soda_button">Buy Heywood a soda</string>
     <string name="tip_title">Anteater is free</string>
     <string name="tip_body">Heywood built Anteater with no ads. If it saved you some time, remember to buy Heywood a soda.</string>
@@ -18,7 +18,7 @@
     <string name="tip_copy_email">Copy email</string>
     <string name="tip_copied">Copied</string>
     <string name="tip_close">Maybe later</string>
-    <string name="rights_note">Only download videos you have the right to save.</string>
+    <string name="rights_note">Only download what you have the right to save.</string>
     <string name="batch_button">Many links at once</string>
     <string name="batch_title">Many links at once</string>
     <string name="batch_sign_in">Downloading many links at once needs a day pass (KES %1$d for unlimited downloads for a day).</string>

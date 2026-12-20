@@ -63,6 +63,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var formatAudio: TextView
 
     private var engineReady = false
+    private lateinit var quips: QuipTicker
+    private var brandTaps = 0
+    private var lastSecret = ""
     private var sniffJob: CoJob? = null
     private var sniffed: Sniffed? = null
     private var sniffedUrl: String? = null
@@ -148,16 +151,27 @@ class MainActivity : AppCompatActivity() {
         val labels = listOf(R.string.nav_home, R.string.nav_downloads, R.string.nav_library, R.string.nav_tools, R.string.nav_settings)
         val tint = ContextCompat.getColorStateList(this, R.color.nav_tint)
         navItems = tabs.indices.map { i ->
-            LinearLayout(this, null, 0, R.style.NavItem).apply {
+            LinearLayout(this).apply {
+                // Icon above label, both centred in an equal fifth of the bar.
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundResource(R.drawable.nav_item)
+                isClickable = true; isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
                 contentDescription = getString(labels[i])
                 addView(ImageView(context).apply {
                     setImageResource(icons[i]); imageTintList = tint
-                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     isDuplicateParentStateEnabled = true
                 })
                 addView(TextView(context).apply {
                     setText(labels[i]); textSize = 11f; setTextColor(tint)
+                    gravity = android.view.Gravity.CENTER
+                    maxLines = 1; includeFontPadding = false
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { topMargin = dp(3) }
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     isDuplicateParentStateEnabled = true
                 })
                 setOnClickListener { showTab(tabs[i]) }
@@ -189,7 +203,11 @@ class MainActivity : AppCompatActivity() {
         qualityLabel = findViewById(R.id.quality_label)
         formatVideo = findViewById(R.id.format_mp4)
         formatAudio = findViewById(R.id.format_audio)
-        findViewById<TextView>(R.id.tagline).text = resources.getStringArray(R.array.taglines).random()
+        quips = QuipTicker(findViewById(R.id.tagline))
+        // Easter egg: tap ANTEATER at the top seven times.
+        findViewById<View>(R.id.brand).setOnClickListener {
+            if (++brandTaps >= 7) { brandTaps = 0; quips.say("You found me. Now feed me. 🐜"); buzz() }
+        }
         sizeRings()
 
         formatVideo.onTap { settings.audioOnly = false; renderChoices() }
@@ -221,6 +239,10 @@ class MainActivity : AppCompatActivity() {
     private fun onLinkChanged() {
         val text = link.text.toString()
         linkClear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        val word = text.trim().lowercase()
+        Quips.secret[word]?.let { if (word != lastSecret) { lastSecret = word; quips.say(it) } }
+        if (word.isEmpty()) lastSecret = ""
+        if (word in Quips.secret) { linkInfo.text = ""; go.isEnabled = false; return }
         sniffJob?.cancel()
         val check = Links.check(text)
         if (text.isBlank()) {
@@ -241,11 +263,11 @@ class MainActivity : AppCompatActivity() {
                 go.isEnabled = engineReady
                 linkInfo.setTextColor(color(R.color.text_muted))
                 if (sniffedUrl == check.url && sniffed != null) return
-                linkInfo.text = (check.site?.let { "$it link" } ?: "Link") + " spotted."
+                linkInfo.text = check.site ?: "Link spotted"
                 if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) rings.setMode(RingsView.Mode.DETECTED)
                 if (settings.sniff) sniffJob = lifecycleScope.launch {
                     delay(600) // wait until the person stops typing
-                    linkInfo.text = (check.site?.let { "$it link" } ?: "Link") + ": sniffing out qualities…"
+                    linkInfo.text = "Sniffing…"
                     pulse(go, true)
                     try {
                         val s = Sniffer.sniff(applicationContext, check.url)
@@ -257,7 +279,7 @@ class MainActivity : AppCompatActivity() {
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        linkInfo.text = (check.site?.let { "$it link. " } ?: "") + "Couldn't look up its qualities; Anteater will still try."
+                        linkInfo.text = "Couldn't check qualities. I'll still try."
                         choices = defaultChoices(); renderChoices()
                     } finally { pulse(go, false) }
                 }
@@ -304,7 +326,7 @@ class MainActivity : AppCompatActivity() {
     private fun pasteFromClipboard() {
         val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (text.isNullOrBlank()) { status("Nothing to paste. Copy a media link first."); return }
+        if (text.isNullOrBlank()) { status("Nothing to paste. Copy a link first."); return }
         link.setText(Links.extract(text) ?: text.trim())
         link.setSelection(link.text.length)
     }
@@ -366,7 +388,7 @@ class MainActivity : AppCompatActivity() {
         DownloadService.enqueue(applicationContext, items)
         link.text.clear()
         hideKeyboard()
-        status(if (items.size == 1) "Chewing… It keeps going if you leave the app." else "${items.size} links queued.")
+        status(if (items.size == 1) "" else "${items.size} links queued.")
     }
 
     private fun prepareEngine() {
@@ -381,7 +403,7 @@ class MainActivity : AppCompatActivity() {
             onLinkChanged()
             try { plan.refreshReady() } catch (_: Exception) { }
             planPill.text = plan.pill()
-            if (DownloadStore.items.value.none { it.active }) status("Ready. Paste a link and feed it.")
+            if (DownloadStore.items.value.none { it.active }) status("")
             if (link.text.isNotBlank() && intent?.action == Intent.ACTION_SEND) feed()
             // Sites change often, so keep yt-dlp fresh, once a day, when nothing is downloading.
             val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
@@ -431,7 +453,7 @@ class MainActivity : AppCompatActivity() {
                             else -> "Paused" + if (focus.percent >= 0) " at ${focus.percent.toInt()}%" else ""
                         }
                         val others = running.size + queued.size - if (focus.active) 1 else 0
-                        pMore.text = if (others > 0) "+$others more in Downloads ›" else "See all in Downloads ›"
+                        pMore.text = if (others > 0) "+$others more ›" else "All downloads ›"
                         pPause.text = getString(if (focus.status == DlStatus.PAUSED) R.string.resume else R.string.pause)
                         pPause.setOnClickListener {
                             it.bounce()
@@ -453,7 +475,7 @@ class MainActivity : AppCompatActivity() {
                     if (lastDone >= 0 && doneCount > lastDone) {
                         planPill.text = plan.pill()
                         val newest = items.filter { it.status == DlStatus.DONE }.maxByOrNull { it.finishedAt }
-                        status("Done! Saved to Downloads/Anteater: ${newest?.savedName ?: ""}")
+                        status("Saved: ${newest?.savedName ?: ""}")
                         maybeShowTip()
                     }
                     lastDone = doneCount
@@ -833,7 +855,7 @@ class MainActivity : AppCompatActivity() {
         button("Privacy", "Your links stay on your phone.") { Site.open(this, "privacy.html") }
         button("Contact and takedowns", "Reach Heywood at ATLAS.") { Site.open(this, "terms.html#contact") }
         box.addView(TextView(this).apply {
-            text = "Anteater ${BuildConfig.VERSION_NAME} · a product of ATLAS LLC"
+            text = "Anteater ${BuildConfig.VERSION_NAME}\nAnteater is a product of ATLAS CAPITAL LLC"
             textSize = 12f; setTextColor(color(R.color.matrix_green_dim)); typeface = android.graphics.Typeface.MONOSPACE
             setPadding(0, dp(24), 0, 0)
         })
@@ -842,6 +864,17 @@ class MainActivity : AppCompatActivity() {
     private fun applyMotion() {
         rain.setMotion(settings.motion)
         rings.setMotion(settings.motion)
+        if (::quips.isInitialized) { quips.stop(); quips.start(settings.motion) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        quips.start(settings.motion)
+    }
+
+    override fun onStop() {
+        quips.stop()
+        super.onStop()
     }
 
     // ---------------- Banner: update notice first, then announcements ----------------

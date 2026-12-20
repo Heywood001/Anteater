@@ -74,7 +74,7 @@ class SplashView(context: Context, speed: Float, private val onFinished: () -> U
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val line = context.resources.getStringArray(R.array.taglines).random()
+    private val line = Quips.jokes.random()
 
     private val anim = ValueAnimator.ofFloat(0f, TOTAL).apply {
         duration = (TOTAL / speed).toLong()
@@ -131,6 +131,15 @@ class SplashView(context: Context, speed: Float, private val onFinished: () -> U
         name.alpha = (255 * n).toInt()
         name.setShadowLayer(3f * u * n, 0f, 0f, green)
         canvas.drawText("ANTEATER", cx, cy + 4 * u + (1 - n) * 6 * u, name)
+
+        // Disclaimer at the bottom.
+        atlas.textSize = 2.8f * u
+        val f = ease(stage(800f, 600f))
+        atlas.alpha = (200 * f).toInt()
+        val ls = atlas.letterSpacing
+        atlas.letterSpacing = 0.15f
+        canvas.drawText("Anteater is a product of ATLAS CAPITAL LLC", cx, h - 8 * u, atlas)
+        atlas.letterSpacing = ls
 
         // tagline, with a little flicker like a terminal
         val l = stage(1200f, 500f)

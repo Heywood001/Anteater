@@ -18,13 +18,14 @@
         <TextView
             android:id="@+id/tagline"
             android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="2dp" android:minHeight="44dp"
+            android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:gravity="center" android:maxLines="2"
             android:textSize="16sp" android:fontFamily="monospace"
             android:textColor="@color/purple_glow" />
 
         <!-- Link box -->
         <LinearLayout style="@style/Glass" android:layout_marginTop="14dp">
-            <TextView style="@style/CardLabel" android:text="@string/label_link" />
             <LinearLayout
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">
@@ -63,14 +64,14 @@
                 android:layout_marginTop="8dp" android:minHeight="20dp"
                 android:textSize="13sp" android:textColor="@color/text_muted" />
 
-            <TextView style="@style/CardLabel" android:layout_marginTop="10dp" android:text="@string/label_what" />
+            <Space android:layout_width="1dp" android:layout_height="12dp" />
             <com.atlasllc.anteater.FlowLayout
                 android:id="@+id/format_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content">
                 <TextView android:id="@+id/format_mp4" style="@style/Chip" android:text="@string/format_video" />
                 <TextView android:id="@+id/format_audio" style="@style/Chip" android:text="@string/format_audio_any" />
             </com.atlasllc.anteater.FlowLayout>
-            <TextView android:id="@+id/quality_label" style="@style/CardLabel" android:layout_marginTop="4dp" android:text="@string/label_quality" />
+            <TextView android:id="@+id/quality_label" style="@style/CardLabel" android:layout_marginTop="2dp" android:text="@string/label_quality" android:visibility="gone" />
             <com.atlasllc.anteater.FlowLayout
                 android:id="@+id/quality_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
@@ -134,7 +135,12 @@
         <TextView
             android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/rights_note" android:textSize="12sp"
+            android:text="@string/footer" android:textSize="11sp" android:fontFamily="monospace"
+            android:textColor="@color/matrix_green_dim" android:gravity="center" />
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/rights_note" android:textSize="11sp"
             android:textColor="@color/text_muted" android:gravity="center" />
     </LinearLayout>
 </ScrollView>
