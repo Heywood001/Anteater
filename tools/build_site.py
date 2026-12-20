@@ -111,7 +111,7 @@ def top(current):
 
 FOOT = f"""<footer>
   <div class="wrap">
-    <span>© <span id="year">2026</span> Anteater is a product of ATLAS LLC. Only download what you have the right to save.</span>
+    <span>© <span id="year">2026</span> Anteater is a product of ATLAS CAPITAL LLC. Only download what you have the right to save.</span>
     <nav aria-label="Footer">
       <a href="terms.html#takedown">Copyright and takedowns</a>
       <a href="terms.html#contact">Contact</a>
@@ -268,7 +268,7 @@ def build():
         + '<script src="assets/site.js" defer></script>\n<script src="assets/home.js" defer></script>\n' + ('<script src="assets/torrent.js" defer></script>\n' if TORRENT_ON else '') + '<script src="assets/vendor/qrcode.js" defer></script>\n<script src="assets/links.js" defer></script>\n</body>\n</html>\n')
 
     page("about.html", "About us", PAGES[0][3], f"""<h1>About us</h1>
-<p class="lede">Anteater is made in Kenya by ATLAS LLC. It does one thing well: it eats links and gives you the file.</p>
+<p class="lede">Anteater is made in Kenya by ATLAS CAPITAL LLC. It does one thing well: it eats links and gives you the file.</p>
 <h2>Why Anteater</h2>
 <p>Saving a video or a song you're allowed to keep shouldn't mean dodging pop-ups and fake download buttons. Anteater keeps it simple: paste the link, pick MP4 or MP3, and it's on your phone.</p>
 <h2>What we care about</h2>
@@ -279,7 +279,7 @@ def build():
   <div class="card"><h3>Built for Kenyan data</h3><p>Fast, light, and made for downloads that survive a dropped connection.</p></div>
 </div>
 <h2>Who's behind it</h2>
-<p>Anteater is built by Heywood at ATLAS LLC. Say hi, report a bug or suggest a feature on our <a href="{FB}" rel="noopener">Facebook page</a>.</p>""")
+<p>Anteater is built by Heywood at ATLAS CAPITAL LLC. Say hi, report a bug or suggest a feature on our <a href="{FB}" rel="noopener">Facebook page</a>.</p>""")
 
     page("features.html", "Features", PAGES[1][3], f"""<h1>Features</h1>
 <p class="lede">The Android app saves videos and songs. The website eats torrents and pulls big files in parts, like IDM.</p>
@@ -334,7 +334,7 @@ def build():
 
     page("terms.html", "Terms of use", PAGES[4][3], f"""<h1>Terms of use</h1>
 <p class="updated">Last updated 16 December 2026</p>
-<p>Anteater is a tool by ATLAS LLC that helps you save files from links you give it. By using the Anteater app or this website, you agree to these terms.</p>
+<p>Anteater is a tool by ATLAS CAPITAL LLC that helps you save files from links you give it. By using the Anteater app or this website, you agree to these terms.</p>
 <h2>Download only what you have the right to</h2>
 <p>Use Anteater only for files you own, files the owner has allowed you to save, or files that are free to share, such as open-licence films and public domain works. Don't use Anteater to copy films, music, shows or other work that you have no right to.</p>
 <p>Some sites don't allow downloads in their own rules. Following those rules is up to you.</p>
