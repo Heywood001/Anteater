@@ -59,7 +59,7 @@
       dropT.classList.toggle("busy", active > 0);
     }
     count.textContent = jobs.length ? `${jobs.length} ${jobs.length === 1 ? "file" : "files"}${active ? ` · ${active} active` : ""}` : "empty";
-    if (!jobs.length) list.innerHTML = '<li class="empty">Nothing downloading yet. Feed the bar above a file link, drop a link on the green ring, or paste one anywhere. <button type="button" class="mini" data-try>Try a 6 MB test video</button></li>';
+    if (!jobs.length) list.innerHTML = '<li class="empty">Nothing downloading yet. Feed the bar above a file link, drop a link on the green ring, or paste one anywhere. <button type="button" class="mini" data-try>Try a 3 MB test video</button></li>';
     else { const e = list.querySelector(".empty"); if (e) e.remove(); }
   };
 
