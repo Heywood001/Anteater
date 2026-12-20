@@ -10,7 +10,7 @@
     <string name="footer">Anteater is a product of ATLAS LLC</string>
     <string name="soda_button">Buy Heywood a soda</string>
     <string name="tip_title">Anteater is free</string>
-    <string name="tip_body">Heywood made Anteater for free, so you never see ads. If it saved you some time, remember to buy Heywood a soda.</string>
+    <string name="tip_body">Heywood built Anteater with no ads. If it saved you some time, remember to buy Heywood a soda.</string>
     <string name="tip_mpesa_send">Send Heywood a soda on M-Pesa (Send Money)</string>
     <string name="tip_mpesa_till">Send Heywood a soda on M-Pesa (Buy Goods till)</string>
     <string name="tip_paypal_label">PayPal</string>
@@ -21,7 +21,7 @@
     <string name="rights_note">Only download videos you have the right to save.</string>
     <string name="batch_button">Many links at once</string>
     <string name="batch_title">Many links at once</string>
-    <string name="batch_sign_in">Downloading many links at once needs an Anteater account and a day pass (KES %1$d for unlimited downloads for a day). Accounts open soon.</string>
+    <string name="batch_sign_in">Downloading many links at once needs a day pass (KES %1$d for unlimited downloads for a day).</string>
     <string name="batch_hint">Paste links here, one per line</string>
     <string name="batch_go">Feed them all</string>
     <string name="batch_empty">Paste at least one link</string>
@@ -36,6 +36,39 @@
     <string name="pass_no_answer">No payment came through yet. If you paid, close this and open Anteater again in a minute.</string>
     <string name="pass_failed">The payment could not start.</string>
     <string name="pass_done">Paid. Enjoy a day of unlimited downloads!</string>
+    <string name="history">History</string>
+    <string name="history_title">Your downloads</string>
+    <string name="history_empty">Nothing here yet. Feed Anteater a link and it shows up here.</string>
+    <string name="history_clear">Clear list</string>
+    <string name="history_gone">That file was moved or deleted.</string>
+    <string name="open">Open</string>
+    <string name="share">Share</string>
+    <string name="update_text">Anteater %1$s is out. You have %2$s.</string>
+    <string name="update_get">Get it</string>
+    <string name="label_what">What to keep</string>
+    <string name="label_quality">Quality</string>
+    <string name="premium_title">Premium</string>
+    <string name="premium_note">opens the Anteater website</string>
+    <string name="tile_pass">Day pass</string>
+    <string name="tile_pass_sub">KES 20 for 24 hours of unlimited downloads</string>
+    <string name="tile_batch">Many links at once</string>
+    <string name="tile_batch_sub">Feed a whole list. Needs a day pass</string>
+    <string name="tile_idm">Download bar</string>
+    <string name="tile_idm_sub">Fast file downloads in 6 parts, with pause and resume</string>
+    <string name="tile_torrent">Torrent eater</string>
+    <string name="tile_torrent_sub">Magnet links on the website</string>
+    <string name="tile_torrent_soon">Coming soon</string>
+    <string name="tile_rachael">Ask Rachael</string>
+    <string name="tile_rachael_sub">Help with links and downloads</string>
+    <string name="tile_pc">On your PC</string>
+    <string name="tile_pc_sub">Use Anteater in any computer browser</string>
+    <string name="share_app">Tell a friend</string>
+    <string name="share_app_text">I use Anteater to save videos on my phone. Paste a link, get the video. Get it free here: %1$s</string>
+    <string name="plan_tap_pay">Get a day pass</string>
+    <string name="notify_ask">Anteater shows download progress in a notification, so downloads keep going when you leave the app.</string>
+    <string name="pass_web_body">You have used your %1$d free downloads. A day pass is KES %2$d for unlimited downloads for the next %3$d hours. You pay with M-Pesa on the Anteater website, then come back here.</string>
+    <string name="pass_web_go">Pay KES %1$d on the website</string>
+    <string name="pass_web_wait">Waiting for your payment… Come back to Anteater after paying.</string>
     <string-array name="qualities">
         <item>Best</item>
         <item>1080p</item>

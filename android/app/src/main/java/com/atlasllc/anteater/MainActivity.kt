@@ -3,83 +3,82 @@ package com.atlasllc.anteater
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
+import android.text.format.DateUtils
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.webkit.MimeTypeMap
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import kotlinx.coroutines.delay
+import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.RadioGroup
-import android.widget.Spinner
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import com.yausername.ffmpeg.FFmpeg
+import androidx.lifecycle.repeatOnLifecycle
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var link: EditText
     private lateinit var tagline: TextView
-    private lateinit var quality: Spinner
-    private lateinit var format: RadioGroup
-    private lateinit var go: Button
-    private lateinit var cancel: Button
+    private lateinit var go: TextView
+    private lateinit var cancel: TextView
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
+    private lateinit var planPill: TextView
     private lateinit var rings: RingsView
     private lateinit var rain: MatrixRainView
+    private lateinit var plan: Plan
+
+    private lateinit var formatChips: List<TextView>
+    private lateinit var qualityChips: List<TextView>
+    private var audioOnly = false
+    private var height = 0
 
     private var engineReady = false
-    private var busy = false
-    private var processId: String? = null
-    private lateinit var plan: Plan
-    /** Links still waiting in a batch download. */
-    private val queue = ArrayDeque<String>()
+    private var seenFinished = -1
     private var xmasClosed = false
+    /** Set while the person is away paying on the website. */
+    private var waitingForPayment = false
+    private var pendingAfterPermission: List<Job>? = null
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("xmasClosed", xmasClosed)
+        outState.putBoolean("waitingForPayment", waitingForPayment)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        plan = Plan(this)
+        waitingForPayment = savedInstanceState?.getBoolean("waitingForPayment") == true
 
         link = findViewById(R.id.link)
         tagline = findViewById(R.id.tagline)
-        quality = findViewById(R.id.quality)
-        format = findViewById(R.id.format)
         go = findViewById(R.id.go)
         cancel = findViewById(R.id.cancel)
         progress = findViewById(R.id.progress)
         status = findViewById(R.id.status)
+        planPill = findViewById(R.id.plan_pill)
         rings = findViewById(R.id.rings)
         rain = findViewById(R.id.rain)
-        plan = Plan(this)
-        findViewById<Button>(R.id.batch).setOnClickListener { showBatchDialog() }
-        findViewById<Button>(R.id.soda).setOnClickListener { showTipDialog() }
+
+        findViewById<TextView>(R.id.footer).text = "Anteater ${BuildConfig.VERSION_NAME} · a product of ATLAS LLC"
 
         // Christmas banner until Jan 3, 2027 (EAT); hides itself after that.
         val xmas = findViewById<View>(R.id.xmas_banner)
@@ -95,28 +94,77 @@ class MainActivity : AppCompatActivity() {
         // A new funny line each time the app opens.
         tagline.text = resources.getStringArray(R.array.taglines).random()
 
-        quality.adapter = ArrayAdapter(
-            this, R.layout.spinner_item, resources.getStringArray(R.array.qualities)
-        ).also { it.setDropDownViewResource(R.layout.spinner_dropdown_item) }
+        // MP4 / MP3 and quality as chips.
+        formatChips = listOf(findViewById(R.id.format_mp4), findViewById(R.id.format_mp3))
+        qualityChips = listOf(R.id.q_best, R.id.q_1080, R.id.q_720, R.id.q_480, R.id.q_360).map { findViewById(it) }
+        val heights = listOf(0, 1080, 720, 480, 360)
+        val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
+        audioOnly = prefs.getBoolean("audio_only", false)
+        height = prefs.getInt("height", 0)
+        formatChips.forEachIndexed { i, chip ->
+            chip.onTap {
+                audioOnly = i == 1
+                prefs.edit().putBoolean("audio_only", audioOnly).apply()
+                markChoices(heights)
+            }
+        }
+        qualityChips.forEachIndexed { i, chip ->
+            chip.onTap {
+                height = heights[i]
+                prefs.edit().putInt("height", height).apply()
+                markChoices(heights)
+            }
+        }
+        markChoices(heights)
 
-        findViewById<Button>(R.id.paste).setOnClickListener { pasteFromClipboard() }
-        go.setOnClickListener { startDownload() }
-        cancel.setOnClickListener { stopDownload() }
+        findViewById<View>(R.id.paste).onTap { pasteFromClipboard() }
+        go.onTap { startDownload() }
+        cancel.onTap { DownloadService.stopCurrent() }
+        planPill.onTap { if (!plan.hasPass && plan.paymentsReady) showPassDialog() else status.text = plan.summary() }
         link.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) { startDownload(); true } else false
         }
-        format.setOnCheckedChangeListener { _, id ->
-            quality.isEnabled = id == R.id.format_mp4
-            quality.alpha = if (quality.isEnabled) 1f else 0.4f
+        findViewById<View>(R.id.open_history).onTap { showHistory() }
+        findViewById<View>(R.id.soda).onTap { showTipDialog() }
+        findViewById<View>(R.id.share_app).onTap { shareApp() }
+
+        // Premium tiles: shown here, done on the website.
+        findViewById<View>(R.id.tile_pass).onTap { if (plan.hasPass) status.text = plan.summary() else openPay() }
+        findViewById<View>(R.id.tile_batch).onTap { showBatchDialog() }
+        findViewById<View>(R.id.tile_idm).onTap { Site.open(this, "#bar", plan) }
+        findViewById<View>(R.id.tile_rachael).onTap { Site.open(this, "#rachael", plan) }
+        findViewById<View>(R.id.tile_pc).onTap { Site.open(this, "", plan) }
+        val torrent = findViewById<LinearLayout>(R.id.tile_torrent)
+        if (Site.TORRENT_ON) {
+            torrent.onTap { Site.open(this, "torrent.html", plan) }
+        } else {
+            (torrent.getChildAt(1) as TextView).setText(R.string.tile_torrent_soon)
+            torrent.alpha = 0.55f
+            torrent.onTap { Toast.makeText(this, R.string.tile_torrent_soon, Toast.LENGTH_SHORT).show() }
         }
 
+        findViewById<View>(R.id.update_get).onTap { Site.open(this, "#get", plan) }
+
         readSharedLink(intent)
+        if (intent?.getBooleanExtra(DownloadService.EXTRA_SHOW_HISTORY, false) == true) showHistory()
         prepareEngine()
+        watchDownloads()
+        checkForUpdate()
+    }
+
+    private fun markChoices(heights: List<Int>) {
+        formatChips.forEachIndexed { i, c -> c.isSelected = (i == 1) == audioOnly }
+        qualityChips.forEachIndexed { i, c ->
+            c.isSelected = heights[i] == height
+            c.isEnabled = !audioOnly
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         readSharedLink(intent)
+        if (intent.getBooleanExtra(DownloadService.EXTRA_SHOW_HISTORY, false)) showHistory()
     }
 
     /** Picks up a link shared from another app, like YouTube or TikTok. */
@@ -125,38 +173,85 @@ class MainActivity : AppCompatActivity() {
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val url = Regex("https?://\\S+").find(text)?.value ?: return
         link.setText(url)
-        if (engineReady && !busy) startDownload()
+        if (engineReady) startDownload()
     }
 
     /** Unpacks yt-dlp, Python and ffmpeg on first run, then fetches the newest yt-dlp. */
     private fun prepareEngine() {
-        setBusyUi(true, getString(R.string.app_name) + " is waking up…")
+        if (!DownloadHub.state.value.busy) showStatus("Anteater is waking up…", busyBar = true)
         lifecycleScope.launch {
             val error = withContext(Dispatchers.IO) {
-                try {
-                    YoutubeDL.getInstance().init(applicationContext)
-                    FFmpeg.getInstance().init(applicationContext)
-                    null
-                } catch (e: Exception) {
-                    e.message ?: "unknown error"
-                }
+                try { DownloadService.ensureEngine(applicationContext); null }
+                catch (e: Exception) { e.message ?: "unknown error" }
             }
             if (error != null) {
-                setBusyUi(false, "Could not start the downloader: $error", isError = true)
+                showStatus("Could not start the downloader: $error", isError = true)
                 go.isEnabled = false
                 return@launch
             }
             engineReady = true
-            setBusyUi(false, "Ready. Paste a link and feed it.\n" + plan.summary())
-            if (link.text.isNotBlank()) startDownload()
+            try { plan.refreshReady() } catch (_: Exception) { }
+            refreshPlanPill()
+            if (!DownloadHub.state.value.busy) {
+                showStatus("Ready. Paste a link and feed it.\n" + plan.summary())
+                if (link.text.isNotBlank()) startDownload()
+            }
 
             // Sites change often, so keep yt-dlp fresh. Failing here is fine.
             withContext(Dispatchers.IO) {
                 try {
-                    YoutubeDL.getInstance().updateYoutubeDL(
-                        applicationContext, YoutubeDL.UpdateChannel._STABLE
-                    )
+                    if (!DownloadHub.state.value.busy) {
+                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
+                    }
                 } catch (_: Exception) { }
+            }
+        }
+    }
+
+    /** Follows the background downloader and mirrors it on screen. */
+    private fun watchDownloads() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                DownloadHub.read.collect { s ->
+                    if (seenFinished == -1) seenFinished = s.finishedCount
+                    val downloading = s.busy
+                    go.isEnabled = !downloading && engineReady
+                    cancel.visibility = if (downloading) View.VISIBLE else View.GONE
+                    rings.setFast(downloading)
+                    rain.setFast(downloading)
+                    if (downloading) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        progress.visibility = View.VISIBLE
+                        progress.isIndeterminate = s.percent < 0
+                        if (s.percent >= 0) progress.progress = s.percent.toInt()
+                        val more = if (s.waiting > 0) "\n${s.waiting} more link(s) waiting." else ""
+                        status.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_soft))
+                        status.text = when {
+                            s.message.startsWith("Skipped") || s.message.startsWith("Done") -> s.message + more
+                            s.percent >= 0 && s.etaSeconds > 0 -> "Chewing… ${s.percent.toInt()}% (${s.etaSeconds}s left)$more"
+                            s.percent >= 0 -> "Chewing… ${s.percent.toInt()}%$more"
+                            else -> "Chewing…$more"
+                        }
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        progress.visibility = View.GONE
+                        if (s.message.isNotBlank() && engineReady) {
+                            showStatus(
+                                if (s.isError) s.message else s.message + "\n" + plan.summary(),
+                                isError = s.isError
+                            )
+                        }
+                    }
+                    if (s.finishedCount != seenFinished) {
+                        seenFinished = s.finishedCount
+                        refreshPlanPill()
+                        if (!s.busy) {
+                            link.text.clear()
+                            tagline.text = resources.getStringArray(R.array.taglines).random()
+                            maybeShowTip()
+                        }
+                    }
+                }
             }
         }
     }
@@ -165,181 +260,70 @@ class MainActivity : AppCompatActivity() {
         val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         if (text.isNullOrBlank()) {
-            status.text = "Nothing to paste. Copy a video link first."
+            showStatus("Nothing to paste. Copy a video link first.")
             return
         }
         link.setText(Regex("https?://\\S+").find(text)?.value ?: text.trim())
     }
 
     private fun startDownload() {
-        if (busy || !engineReady) return
+        if (!engineReady || DownloadHub.state.value.busy) return
         val url = link.text.toString().trim()
         if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            status.setTextColor(ContextCompat.getColor(this, R.color.danger))
-            status.text = "That is not a full link. It should start with https://"
+            showStatus("That is not a full link. It should start with https://", isError = true)
             return
         }
-        if (!plan.canDownload()) {
-            queue.clear()
-            showPassDialog()
-            return
-        }
+        if (!plan.canDownload()) { showPassDialog(); return }
+        enqueue(listOf(Job(url, audioOnly, if (audioOnly) 0 else height)))
+    }
+
+    /** Hands links to the background downloader, after asking for any permission it needs. */
+    private fun enqueue(jobs: List<Job>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE
-            )
+            pendingAfterPermission = jobs
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
             return
         }
-
-        val audioOnly = format.checkedRadioButtonId == R.id.format_mp3
-        val height = when (quality.selectedItemPosition) {
-            1 -> 1080; 2 -> 720; 3 -> 480; 4 -> 360; else -> 0
+        val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !prefs.getBoolean("asked_notify", false)
+        ) {
+            prefs.edit().putBoolean("asked_notify", true).apply()
+            pendingAfterPermission = jobs
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+            return
         }
-        val workDir = File(cacheDir, "anteater_" + System.currentTimeMillis()).apply { mkdirs() }
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--no-playlist")
-            addOption("--no-mtime")
-            addOption("-P", workDir.absolutePath)
-            addOption("-o", "%(title).80B.%(ext)s")
-            if (audioOnly) {
-                addOption("-f", "bestaudio/best")
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "0")
-            } else {
-                val h = if (height > 0) "[height<=$height]" else ""
-                addOption("-f", "bv*$h[ext=mp4]+ba[ext=m4a]/b$h[ext=mp4]/bv*$h+ba/b$h/b")
-                addOption("--merge-output-format", "mp4")
-            }
-        }
-
-        val id = UUID.randomUUID().toString()
-        processId = id
-        setBusyUi(true, "Chewing…")
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
-        lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
-                        runOnUiThread {
-                            if (pct >= 0) {
-                                progress.isIndeterminate = false
-                                progress.progress = pct.toInt()
-                                status.text = if (eta > 0) "Chewing… ${pct.toInt()}% (${eta}s left)"
-                                else "Chewing… ${pct.toInt()}%"
-                            }
-                        }
-                    }
-                    val files = workDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }
-                    if (files.isNullOrEmpty()) Result.failure<List<String>>(Exception("No file came out"))
-                    else Result.success(files.map { saveToDownloads(it) })
-                } catch (e: YoutubeDL.CanceledException) {
-                    Result.failure<List<String>>(Exception("Stopped."))
-                } catch (e: Exception) {
-                    Result.failure<List<String>>(e)
-                } finally {
-                    workDir.deleteRecursively()
-                }
-            }
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            processId = null
-            result.onSuccess { names ->
-                plan.recordDownload()
-                link.text.clear()
-                if (queue.isNotEmpty()) {
-                    nextInQueue("Saved " + names.joinToString(", ") + ".")
-                    return@launch
-                }
-                setBusyUi(false, "Done! Saved to Downloads/Anteater:\n" + names.joinToString("\n") +
-                    "\n" + plan.summary())
-                tagline.text = resources.getStringArray(R.array.taglines).random()
-                maybeShowTip()
-            }.onFailure { e ->
-                if (queue.isNotEmpty() && e.message != "Stopped.") {
-                    nextInQueue("Skipped one link: " + friendlyError(e.message).lines().first())
-                    return@launch
-                }
-                queue.clear()
-                setBusyUi(false, friendlyError(e.message), isError = true)
-            }
-        }
+        DownloadService.enqueue(applicationContext, jobs)
     }
 
-    /** Starts the next link of a batch. */
-    private fun nextInQueue(note: String) {
-        val next = queue.removeFirst()
-        setBusyUi(false, note)
-        link.setText(next)
-        status.text = note + "\n" + queue.size.plus(1) + " link(s) to go."
-        startDownload()
+    private fun openPay() {
+        waitingForPayment = true
+        Site.open(this, "pay.html", plan)
     }
 
-    /** Pay KES 20 with M-Pesa for a day of unlimited downloads. */
+    /** Free downloads used: the day pass is paid on the website, then Anteater checks for it here. */
     private fun showPassDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_pass, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         view.findViewById<TextView>(R.id.pass_body).text = getString(
-            R.string.pass_body, PlanConfig.FREE_DOWNLOADS, PlanConfig.DAY_PASS_KES, PlanConfig.PASS_HOURS
+            R.string.pass_web_body, PlanConfig.FREE_DOWNLOADS, PlanConfig.DAY_PASS_KES, PlanConfig.PASS_HOURS
         )
-        val phone = view.findViewById<EditText>(R.id.pass_phone)
         val pay = view.findViewById<Button>(R.id.pass_pay)
-        val note = view.findViewById<TextView>(R.id.pass_note)
-        pay.text = getString(R.string.pass_pay, PlanConfig.DAY_PASS_KES)
-        if (!plan.paymentsOpen) {
-            phone.visibility = View.GONE
-            pay.isEnabled = false
-            pay.alpha = 0.4f
-            note.text = getString(R.string.pass_soon)
-        }
-        pay.setOnClickListener {
-            val number = phone.text.toString().filter { it.isDigit() }
-            if (!Regex("^(?:254|0)?[17]\\d{8}$").matches(number)) {
-                note.text = getString(R.string.pass_bad_phone)
-                return@setOnClickListener
-            }
-            pay.isEnabled = false
-            note.text = getString(R.string.pass_sending)
-            lifecycleScope.launch {
-                try {
-                    plan.requestPayment(number)
-                    note.text = getString(R.string.pass_check_phone)
-                    // Wait up to two minutes for M-Pesa to confirm.
-                    repeat(24) {
-                        delay(5000)
-                        if (plan.refreshPass()) {
-                            dialog.dismiss()
-                            setBusyUi(false, getString(R.string.pass_done) + "\n" + plan.summary())
-                            return@launch
-                        }
-                    }
-                    note.text = getString(R.string.pass_no_answer)
-                } catch (e: Exception) {
-                    note.text = getString(R.string.pass_failed) + " " + (e.message ?: "")
-                }
-                pay.isEnabled = true
-            }
-        }
+        pay.text = getString(R.string.pass_web_go, PlanConfig.DAY_PASS_KES)
+        pay.setOnClickListener { dialog.dismiss(); openPay() }
         view.findViewById<Button>(R.id.pass_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
     }
 
-    /** Several links at once. Needs an Anteater account and a day pass. */
+    /** Several links at once. Needs a day pass, which is bought on the website. */
     private fun showBatchDialog() {
-        if (busy) return
-        if (!plan.signedIn) {
-            AlertDialog.Builder(this)
-                .setTitle(R.string.batch_title)
-                .setMessage(getString(R.string.batch_sign_in, PlanConfig.DAY_PASS_KES))
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-            return
-        }
-        if (!plan.hasPass) { showPassDialog(); return }
+        if (DownloadHub.state.value.busy) return
+        if (plan.paymentsReady && !plan.hasPass) { showPassDialog(); return }
         val view = layoutInflater.inflate(R.layout.dialog_batch, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -351,10 +335,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             dialog.dismiss()
-            queue.clear()
-            queue.addAll(links.drop(1))
-            link.setText(links.first())
-            startDownload()
+            enqueue(links.map { Job(it, audioOnly, if (audioOnly) 0 else height) })
         }
         view.findViewById<Button>(R.id.batch_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
@@ -362,9 +343,105 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (plan.paymentsOpen && !busy) lifecycleScope.launch {
-            try { plan.refreshPass() } catch (_: Exception) { }
+        refreshPlanPill()
+        if (plan.paymentsOpen) lifecycleScope.launch {
+            try {
+                plan.refreshReady()
+                val had = plan.hasPass
+                val now = plan.refreshPass()
+                if (now && !had && waitingForPayment) {
+                    waitingForPayment = false
+                    showStatus(getString(R.string.pass_done) + "\n" + plan.summary())
+                } else if (!now && waitingForPayment && !DownloadHub.state.value.busy) {
+                    showStatus(getString(R.string.pass_web_wait))
+                }
+            } catch (_: Exception) { }
+            refreshPlanPill()
         }
+    }
+
+    private fun refreshPlanPill() {
+        planPill.text = plan.pill()
+    }
+
+    private fun checkForUpdate() {
+        lifecycleScope.launch {
+            val newer = Updates.newerVersion(applicationContext) ?: return@launch
+            findViewById<TextView>(R.id.update_text).text =
+                getString(R.string.update_text, newer, BuildConfig.VERSION_NAME)
+            findViewById<View>(R.id.update_card).visibility = View.VISIBLE
+        }
+    }
+
+    /** The list of saved files, newest first, with Open and Share. */
+    private fun showHistory() {
+        val items = History(this).all()
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.panel)
+            setPadding(pad, pad, pad, pad)
+        }
+        list.addView(TextView(this).apply {
+            setText(R.string.history_title)
+            textSize = 20f
+            setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.matrix_green))
+            setPadding(0, 0, 0, pad / 2)
+        })
+        val dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(list) }).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        if (items.isEmpty()) {
+            list.addView(TextView(this).apply {
+                setText(R.string.history_empty)
+                setTextColor(ContextCompat.getColor(context, R.color.text_soft))
+            })
+        }
+        items.forEach { item ->
+            val row = layoutInflater.inflate(R.layout.row_history, list, false)
+            row.findViewById<TextView>(R.id.h_name).text = (if (item.audio) "♪ " else "▶ ") + item.name
+            row.findViewById<TextView>(R.id.h_when).text =
+                DateUtils.getRelativeTimeSpanString(item.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+            row.findViewById<View>(R.id.h_open).onTap { openSaved(item) }
+            row.findViewById<View>(R.id.h_share).onTap { shareSaved(item) }
+            list.addView(row)
+        }
+        if (items.isNotEmpty()) {
+            list.addView(TextView(this).apply {
+                setText(R.string.history_clear)
+                setTextColor(ContextCompat.getColor(context, R.color.text_muted))
+                setPadding(0, pad, 0, 0)
+                onTap { History(context).clear(); dialog.dismiss() }
+            })
+        }
+        dialog.show()
+    }
+
+    private fun openSaved(item: Saved) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(item.uri), item.mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.history_gone, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Shares the saved file itself, for example to WhatsApp. */
+    private fun shareSaved(item: Saved) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).setType(item.mime)
+                .putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uri))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, getString(R.string.share)))
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.history_gone, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareApp() {
+        val text = getString(R.string.share_app_text, Site.SITE_URL)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share_app)))
     }
 
     /** After a few downloads, and then once every few days, ask kindly for a soda. */
@@ -418,70 +495,27 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.tip_copied, Toast.LENGTH_SHORT).show()
     }
 
-    private fun stopDownload() {
-        processId?.let { YoutubeDL.getInstance().destroyProcessById(it) }
-    }
-
-    /** Moves the finished file into the phone's public Downloads/Anteater folder. */
-    private fun saveToDownloads(file: File): String {
-        val ext = file.extension.lowercase()
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-            ?: "application/octet-stream"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, file.name)
-                put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Anteater")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw Exception("Could not save the file")
-            contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            contentResolver.update(uri, values, null, null)
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anteater")
-            dir.mkdirs()
-            file.copyTo(File(dir, file.name), overwrite = true)
-        }
-        return file.name
-    }
-
-    private fun friendlyError(raw: String?): String {
-        val msg = raw.orEmpty()
-        return when {
-            msg == "Stopped." -> "Stopped."
-            msg.contains("Unsupported URL", true) -> "Anteater can't eat this kind of link yet."
-            msg.contains("Private video", true) || msg.contains("login", true) ->
-                "This video is private or needs a login."
-            msg.contains("Unable to download webpage", true) || msg.contains("network", true) ->
-                "No internet, or the site didn't answer. Try again."
-            else -> "Could not download this link.\n" + msg.lines().lastOrNull { it.isNotBlank() }.orEmpty().take(200)
-        }
-    }
-
-    private fun setBusyUi(isBusy: Boolean, message: String, isError: Boolean = false) {
-        busy = isBusy
-        go.isEnabled = !isBusy
-        link.isEnabled = !isBusy
-        cancel.visibility = if (isBusy && processId != null) View.VISIBLE else View.GONE
-        progress.visibility = if (isBusy) View.VISIBLE else View.INVISIBLE
-        if (isBusy) { progress.isIndeterminate = true; progress.progress = 0 }
-        // Rings and rain race while a video downloads, and calm down after.
-        val downloading = isBusy && processId != null
-        rings.setFast(downloading)
-        rain.setFast(downloading)
+    private fun showStatus(message: String, isError: Boolean = false, busyBar: Boolean = false) {
+        progress.visibility = if (busyBar) View.VISIBLE else View.GONE
+        if (busyBar) progress.isIndeterminate = true
         status.setTextColor(ContextCompat.getColor(this, if (isError) R.color.danger else R.color.text_soft))
         status.text = message
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        if (code == REQ_STORAGE && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDownload()
-        else if (code == REQ_STORAGE) status.text = "Anteater needs storage permission to save videos."
+        val jobs = pendingAfterPermission
+        pendingAfterPermission = null
+        when (code) {
+            REQ_STORAGE -> if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED && jobs != null) enqueue(jobs)
+                else showStatus("Anteater needs storage permission to save videos.", isError = true)
+            // Downloads still run without notifications, so carry on either way.
+            REQ_NOTIFY -> if (jobs != null) DownloadService.enqueue(applicationContext, jobs)
+        }
     }
 
-    companion object { private const val REQ_STORAGE = 7 }
+    companion object {
+        private const val REQ_STORAGE = 7
+        private const val REQ_NOTIFY = 8
+    }
 }

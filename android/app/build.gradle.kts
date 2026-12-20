@@ -11,8 +11,24 @@ android {
         applicationId = "com.atlasllc.anteater"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
+        versionCode = 5
         versionName = "0.3"
+    }
+
+    buildFeatures { buildConfig = true }
+
+    // Every release is signed with the same Anteater key, so updates install over older versions.
+    // The key lives in GitHub secrets (ANTEATER_KEYSTORE_B64 and friends); the build writes it to a file.
+    signingConfigs {
+        create("anteater") {
+            val ks = System.getenv("ANTEATER_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("ANTEATER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANTEATER_KEY_ALIAS")
+                keyPassword = System.getenv("ANTEATER_KEY_PASSWORD")
+            }
+        }
     }
 
     // One APK per phone chip type keeps each file about half the size.
@@ -27,7 +43,12 @@ android {
     }
 
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            val ks = System.getenv("ANTEATER_KEYSTORE")
+            signingConfig = if (ks != null && file(ks).exists()) signingConfigs.getByName("anteater")
+                else signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -44,5 +65,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

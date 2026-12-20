@@ -31,11 +31,40 @@ class Plan(private val ctx: Context) {
     val signedIn: Boolean get() = account != null
     val paymentsOpen: Boolean get() = PlanConfig.BACKEND_URL.isNotBlank()
 
-    fun canDownload(): Boolean = hasPass || freeLeft > 0
+    /**
+     * True once the payments server says it can really take M-Pesa (live Paystack key and
+     * database set). Until then nobody is stopped at 5, because nobody could pay.
+     */
+    val paymentsReady: Boolean get() = paymentsOpen && prefs.getBoolean("payments_ready", false)
+
+    fun canDownload(): Boolean = hasPass || freeLeft > 0 || !paymentsReady
+
+    /** Asks the server whether payments are switched on, and remembers the answer. */
+    suspend fun refreshReady(): Boolean = withContext(Dispatchers.IO) {
+        if (!paymentsOpen) return@withContext false
+        try {
+            val res = get("/api/health")
+            val ready = res.optBoolean("paymentsReady",
+                res.optString("paystackKey") == "live" && res.optString("database") == "set")
+            prefs.edit().putBoolean("payments_ready", ready).apply()
+        } catch (_: Exception) { }
+        paymentsReady
+    }
 
     /** Counts a finished download against the free ones, unless a day pass is on. */
     fun recordDownload() {
         if (!hasPass) prefs.edit().putInt("free_used", freeUsed + 1).apply()
+    }
+
+    /** Short line for the pill on the main screen. */
+    fun pill(): String = when {
+        hasPass -> {
+            val mins = (passUntil - System.currentTimeMillis()) / 60000
+            "Day pass · ${mins / 60}h ${mins % 60}m left"
+        }
+        !paymentsReady -> "Free for now"
+        freeLeft > 0 -> "$freeLeft of ${PlanConfig.FREE_DOWNLOADS} free left"
+        else -> "Day pass · KES ${PlanConfig.DAY_PASS_KES}"
     }
 
     fun summary(): String = when {
@@ -43,6 +72,7 @@ class Plan(private val ctx: Context) {
             val mins = (passUntil - System.currentTimeMillis()) / 60000
             "Day pass on: unlimited downloads for ${mins / 60}h ${mins % 60}m more."
         }
+        !paymentsReady -> "Free downloads for everyone while M-Pesa payments are set up."
         freeLeft > 0 -> "$freeLeft free download${if (freeLeft == 1) "" else "s"} left."
         else -> "Free downloads used. A day of unlimited downloads is KES ${PlanConfig.DAY_PASS_KES}."
     }
