@@ -226,4 +226,6 @@
     setTimeout(() => hint.classList.remove("show"), 6000);
   }, 15000);
   Anteater.rachael = { open, say, answer };
+  // The app's "Ask Rachael" tile opens the site at #rachael.
+  if (location.hash === "#rachael") setTimeout(() => open(true), 400);
 }

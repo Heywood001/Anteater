@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /assets/test/
+Sitemap: https://anteater.unbiasedplanet.co.ke/sitemap.xml

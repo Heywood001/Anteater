@@ -104,7 +104,9 @@
   };
   bar.classList.add("on"); bar.setAttribute("aria-hidden", "false");
   if (drop) drop.classList.add("on");
-  tTorrent.addEventListener("click", () => { const on = tTorrent.getAttribute("aria-pressed") !== "true"; setTorrent(on); sayNow(on ? "Torrent mode on. Magnets taste like candy." : "Back to regular links. Still hungry.", false); });
+  const torrentSoon = tTorrent.dataset.soon === "1";
+  if (torrentSoon) tTorrent.addEventListener("click", () => sayNow("The torrent eater is coming soon. Magnets will have to wait a little.", false));
+  else tTorrent.addEventListener("click", () => { const on = tTorrent.getAttribute("aria-pressed") !== "true"; setTorrent(on); sayNow(on ? "Torrent mode on. Magnets taste like candy." : "Back to regular links. Still hungry.", false); });
   tBar.addEventListener("click", () => { const on = tBar.getAttribute("aria-pressed") !== "true"; setBar(on); sayNow(on ? "Download bar open. Your files line up down there." : "Bar folded away. Your queue is safe with me.", false); });
   barToggle.addEventListener("click", () => setBar(!bar.classList.contains("open")));
   $("dlbar-title").addEventListener("click", () => setBar(!bar.classList.contains("open")));
@@ -158,7 +160,7 @@
     const t = (e.clipboardData?.getData("text") || "").trim();
     if (/^(https?:\/\/|magnet:\?|www\.)\S+$/i.test(t)) { e.preventDefault(); eat(t); }
   });
-  try { if (localStorage.getItem("ae-torrent") === "1") setTorrent(true); setBar(localStorage.getItem("ae-bar") !== "0"); } catch (e) { setBar(true); }
+  try { if (!torrentSoon && localStorage.getItem("ae-torrent") === "1") setTorrent(true); setBar(localStorage.getItem("ae-bar") !== "0"); } catch (e) { setBar(true); }
 
   // ---------- Feeding the hole ----------
   const reply = $("reply");
@@ -190,6 +192,7 @@
       const isUrl = /^https?:\/\/\S+$/i.test(raw) || /^www\.\S+$/i.test(raw);
       if (isMagnet) {
         if (torrentMode && window.AnteaterTorrent) { setReply("Mmm, magnet. It's downloading below."); sayNow("Magnet links: crunchy outside, files inside.", false); window.AnteaterTorrent.add(raw); $("torrent-panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }); }
+        else if (torrentSoon) { setReply("That's a magnet link. The torrent eater is coming soon."); }
         else { setReply("That's a magnet link. Turn on Torrent link eater below to feed me those."); }
         return;
       }

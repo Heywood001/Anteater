@@ -10,8 +10,16 @@ FB = "https://www.facebook.com/profile.php?id=61597638749184"
 
 # Set these once the new domain is ready, then run:  python3 tools/build_site.py
 # SITE_URL is used for link previews (WhatsApp, Facebook), the sitemap and robots.txt.
-SITE_URL = ""          # e.g. "https://anteater.co.ke"  (no slash at the end)
-CONTACT_EMAIL = ""     # e.g. "hello@anteater.co.ke"   used for takedown notices and contact
+SITE_URL = "https://anteater.unbiasedplanet.co.ke"   # change when the anteater domain is bought (no slash at the end)
+CONTACT_EMAIL = "stevenheywood44@gmail.com"         # takedown notices and contact (Heywood gave it, Dec 17)
+CONTACT_PHONE = "0727998362"                        # contact section only (Heywood gave it, Dec 17)
+
+# The torrent eater stays off while the site is on shared Truehost hosting, whose rules ban torrent tools.
+# Set True (and rebuild) only once it has a host that allows it.
+TORRENT_ON = False
+
+# The payments server (Vercel project anteater-pay). The day pass is paid on pay.html.
+PAY_API = "https://anteater-pay.vercel.app"
 
 REL = "https://github.com/Heywood001/Anteater/releases"
 APK = REL + "/latest/download/anteater-arm64.apk"
@@ -52,9 +60,10 @@ def apk_facts(info, name, label):
     return (f'<div class="apk" data-apk="{name}"><b>{label}</b> <span data-f="ver">{info["tag"]}</span> · <span data-f="size">{mb}</span> · <span data-f="date">{d}</span>'
             + (f'<br><span class="sha">SHA-256 <code data-f="sha" title="{sha}">{short}</code> <button type="button" class="mini ghost copy-sha" data-sha="{sha}">Copy</button></span>' if sha else "") + '</div>')
 
-def contact_html():
+def contact_html(phone=False):
     if CONTACT_EMAIL:
-        return f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
+        tel = f' or call or WhatsApp <a href="tel:+254{CONTACT_PHONE[1:]}">{CONTACT_PHONE}</a>' if (phone and CONTACT_PHONE) else ""
+        return f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>{tel}'
     return '<mark class="todo">[email address on the new domain goes here]</mark>'
 
 def head(title, desc, home=False, file="index.html"):
@@ -120,6 +129,44 @@ def page(file, title, desc, body):
         '<script src="assets/site.js" defer></script>\n</body>\n</html>\n'
     (SITE / file).write_text(html)
 
+PAY_BODY = f"""<h1>Day pass</h1>
+<p class="lede">KES 20 with M-Pesa gets this phone unlimited Anteater downloads for 24 hours.</p>
+<div class="plan best paybox" id="paybox" data-api="{PAY_API}">
+  <p class="pay-state" id="pay-state" aria-live="polite">Checking payments…</p>
+  <form id="pay-form" hidden autocomplete="on">
+    <label for="pay-phone">Your M-Pesa number</label>
+    <input id="pay-phone" type="tel" inputmode="tel" placeholder="0712 345 678" autocomplete="tel">
+    <button class="btn btn-main" type="submit" id="pay-go">Pay KES 20</button>
+  </form>
+  <p class="pay-note" id="pay-note" aria-live="polite"></p>
+  <a class="btn btn-ghost" id="pay-back" href="#" hidden>Back to the Anteater app</a>
+</div>
+<p class="note">The day pass belongs to the phone you opened this page from in the Anteater app. You get the M-Pesa prompt on your phone and type your PIN there; we never see your PIN.</p>
+<script src="assets/pay.js" defer></script>"""
+
+TORRENT_PANEL_HTML = """  <section class="block torrent" id="torrent-panel" hidden aria-labelledby="tor-title">
+    <div class="wrap">
+      <h2 id="tor-title">Torrent link eater</h2>
+      <p class="sub">Feed the bar a magnet link, or drop a .torrent file here. Downloads happen in your browser.</p>
+      <div class="tor-consent" id="tor-consent" hidden>
+        <p>While a torrent downloads, other people sharing the same file can see your IP address. Only download what you have the right to save.</p>
+        <button class="btn btn-main" type="button" id="tor-consent-ok">Got it, start</button>
+      </div>
+      <div class="tor-drop" id="tor-drop">
+        <label class="btn btn-ghost">Choose a .torrent file<input type="file" id="tor-file" accept=".torrent,application/x-bittorrent" hidden></label>
+        <label class="btn btn-ghost">Share my own file<input type="file" id="tor-seed" hidden></label>
+        <span class="tor-hint">or drop a .torrent file anywhere in this box</span>
+      </div>
+      <div class="tor-share" id="tor-share" hidden>
+        <label for="tor-magnet">Your magnet link: send it to whoever should get the file</label>
+        <div class="tor-copyrow"><input id="tor-magnet" readonly><button class="btn btn-main" type="button" id="tor-copy">Copy</button></div>
+      </div>
+      <p class="tor-note" id="tor-note" aria-live="polite"></p>
+      <ul class="tor-list" id="tor-list"></ul>
+    </div>
+  </section>
+"""
+
 HOME = f"""<main id="main" class="page">
   <section class="stage" aria-label="Feed Anteater a link">
     <div class="hero-bar" id="portal">
@@ -142,11 +189,7 @@ HOME = f"""<main id="main" class="page">
       <h2 id="tools-title">Switch on a tool</h2>
       <p class="sub">Two web tools that work alongside the app, on a phone or a computer.</p>
       <div class="toggles">
-        <button class="toggle" id="toggle-torrent" type="button" aria-pressed="false">
-          <span class="switch" aria-hidden="true"></span>
-          <span><strong class="t">Torrent link eater <span class="tag live">New</span></strong>
-          <span class="d">Feed the bar a magnet link or a .torrent file and download it right in your browser.</span></span>
-        </button>
+{{TORRENT_TOGGLE}}
         <button class="toggle" id="toggle-bar" type="button" aria-pressed="false">
           <span class="switch" aria-hidden="true"></span>
           <span><strong class="t">Download list <span class="tag live">Open</span></strong>
@@ -156,28 +199,7 @@ HOME = f"""<main id="main" class="page">
     </div>
   </section>
 
-  <section class="block torrent" id="torrent-panel" hidden aria-labelledby="tor-title">
-    <div class="wrap">
-      <h2 id="tor-title">Torrent link eater</h2>
-      <p class="sub">Feed the bar a magnet link, or drop a .torrent file here. Downloads happen in your browser.</p>
-      <div class="tor-consent" id="tor-consent" hidden>
-        <p>While a torrent downloads, other people sharing the same file can see your IP address. Only download what you have the right to save.</p>
-        <button class="btn btn-main" type="button" id="tor-consent-ok">Got it, start</button>
-      </div>
-      <div class="tor-drop" id="tor-drop">
-        <label class="btn btn-ghost">Choose a .torrent file<input type="file" id="tor-file" accept=".torrent,application/x-bittorrent" hidden></label>
-        <label class="btn btn-ghost">Share my own file<input type="file" id="tor-seed" hidden></label>
-        <span class="tor-hint">or drop a .torrent file anywhere in this box</span>
-      </div>
-      <div class="tor-share" id="tor-share" hidden>
-        <label for="tor-magnet">Your magnet link: send it to whoever should get the file</label>
-        <div class="tor-copyrow"><input id="tor-magnet" readonly><button class="btn btn-main" type="button" id="tor-copy">Copy</button></div>
-      </div>
-      <p class="tor-note" id="tor-note" aria-live="polite"></p>
-      <ul class="tor-list" id="tor-list"></ul>
-    </div>
-  </section>
-
+{{TORRENT_PANEL}}
   <section class="block" id="get" aria-labelledby="get-title">
     <div class="wrap">
       <h2 id="get-title">Get Anteater</h2>
@@ -189,7 +211,7 @@ HOME = f"""<main id="main" class="page">
       </div>
       <div class="apk-facts">{{APK_FACTS}}</div>
       <p class="version">Check a download: the SHA-256 of the file on your phone should match the one shown. <a href="install.html#check">How</a></p>
-      <p class="price-line"><b>5 downloads free.</b> Then sign in, and <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
+      <p class="price-line"><b>5 downloads free.</b> Then <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
     </div>
   </section>
 
@@ -224,13 +246,26 @@ HOME = f"""<main id="main" class="page">
 </div>
 """
 
+def torrent_toggle():
+    if TORRENT_ON:
+        return """        <button class="toggle" id="toggle-torrent" type="button" aria-pressed="false">
+          <span class="switch" aria-hidden="true"></span>
+          <span><strong class="t">Torrent link eater <span class="tag live">New</span></strong>
+          <span class="d">Feed the bar a magnet link or a .torrent file and download it right in your browser.</span></span>
+        </button>"""
+    return """        <button class="toggle soon" id="toggle-torrent" type="button" aria-pressed="false" data-soon="1">
+          <span class="switch" aria-hidden="true"></span>
+          <span><strong class="t">Torrent link eater <span class="tag">Coming soon</span></strong>
+          <span class="d">Magnet links and .torrent files, right in your browser. It's on its way.</span></span>
+        </button>"""
+
 def build():
     info = release_info()
     facts = apk_facts(info, "anteater-arm64.apk", "Android") + apk_facts(info, "anteater-armv7.apk", "Older phones")
     (SITE / "index.html").write_text(
         head("Home", "Anteater eats links: paste or share a link and save the video or song. Free Android app, plus web tools for torrents and fast downloads.", home=True)
-        + "<body>\n" + top("index.html") + HOME.replace("{APK_FACTS}", facts) + FOOT
-        + '<script src="assets/site.js" defer></script>\n<script src="assets/home.js" defer></script>\n<script src="assets/torrent.js" defer></script>\n<script src="assets/vendor/qrcode.js" defer></script>\n<script src="assets/links.js" defer></script>\n</body>\n</html>\n')
+        + "<body>\n" + top("index.html") + HOME.replace("{APK_FACTS}", facts).replace("{TORRENT_TOGGLE}", torrent_toggle()).replace("{TORRENT_PANEL}", TORRENT_PANEL_HTML.replace("{{", "{").replace("}}", "}") if TORRENT_ON else "") + FOOT
+        + '<script src="assets/site.js" defer></script>\n<script src="assets/home.js" defer></script>\n' + ('<script src="assets/torrent.js" defer></script>\n' if TORRENT_ON else '') + '<script src="assets/vendor/qrcode.js" defer></script>\n<script src="assets/links.js" defer></script>\n</body>\n</html>\n')
 
     page("about.html", "About us", PAGES[0][3], f"""<h1>About us</h1>
 <p class="lede">Anteater is made in Kenya by ATLAS LLC. It does one thing well: it eats links and gives you the file.</p>
@@ -257,7 +292,7 @@ def build():
 </div>
 <h2>On the website</h2>
 <div class="cards">
-  <div class="card"><h3>Torrent link eater</h3><p>Paste a magnet link or drop a .torrent file and download it in your browser, or share your own file with a magnet link. Live now.</p></div>
+  <div class="card"><h3>Torrent link eater</h3><p>Paste a magnet link or drop a .torrent file and download it in your browser, or share your own file with a magnet link. {"Live now." if TORRENT_ON else "Coming soon."}</p></div>
   <div class="card"><h3>Download bar</h3><p>Like IDM: big files in 6 parts at once, pause, resume even after closing the tab, and a queue. Live now, for links whose site allows web downloads.</p></div>
 </div>
 <h2>Coming next</h2>
@@ -284,16 +319,18 @@ def build():
     page("pricing.html", "Pricing", PAGES[3][3], """<h1>Pricing</h1>
 <p class="lede">Try Anteater free. When you need more, a day of unlimited downloads costs less than a soda.</p>
 <div class="plans">
-  <div class="plan"><h2 style="margin-top:0">Free</h2><div class="amt">KES 0</div><ul><li>Your first 5 downloads</li><li>MP4 and MP3</li><li>No sign-in needed</li></ul></div>
-  <div class="plan best"><h2 style="margin-top:0">Day pass</h2><div class="amt">KES 20 <small>/ 24 hours</small></div><ul><li>Unlimited downloads for a whole day</li><li>Many links at once</li><li>Pay with M-Pesa, after you sign in</li></ul></div>
+  <div class="plan"><h2 style="margin-top:0">Free</h2><div class="amt">KES 0</div><ul><li>Your first 5 downloads in the app</li><li>MP4 and MP3</li><li>No sign-in needed</li></ul></div>
+  <div class="plan best"><h2 style="margin-top:0">Day pass</h2><div class="amt">KES 20 <small>/ 24 hours</small></div><ul><li>Unlimited downloads for a whole day</li><li>Many links at once</li><li>Pay with M-Pesa on this website</li></ul></div>
 </div>
 <h2>How it works</h2>
 <ol class="steps">
-  <li><span>Use your 5 free downloads.</span></li>
-  <li><span>Sign in when Anteater asks.</span></li>
-  <li><span>Pay KES 20 with M-Pesa. Your day pass starts right away and lasts 24 hours.</span></li>
+  <li><span>Use your 5 free downloads in the Anteater app.</span></li>
+  <li><span>Tap <b>Day pass</b> in the app. It opens the pay page on this website.</span></li>
+  <li><span>Pay KES 20 with M-Pesa. Go back to the app: your day pass is on and lasts 24 hours.</span></li>
 </ol>
-<p class="note">Sign-in and the day pass arrive with the next app update. Until then, Anteater is free to use.</p>""")
+<p class="note">Until M-Pesa payments are switched on, every download in the app is free.</p>""")
+
+    page("pay.html", "Day pass", "Pay KES 20 with M-Pesa for a day of unlimited Anteater downloads.", PAY_BODY)
 
     page("terms.html", "Terms of use", PAGES[4][3], f"""<h1>Terms of use</h1>
 <p class="updated">Last updated 16 December 2026</p>
@@ -315,7 +352,7 @@ def build():
 <p>We respect creators. Anteater hosts no files, but if you believe something on this website or in our app infringes your copyright, tell us. Include what the work is, where you saw it, and how to reach you. We act on notices within 48 hours.</p>
 <p>Send takedown notices by email to {contact_html()}. You can also message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
 <h2 id="contact">Contact</h2>
-<p>Email {contact_html()}, or message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
+<p>Email {contact_html(phone=True)}, or message our <a href="{FB}" rel="noopener">Facebook page</a>.</p>
 <h2>Changes</h2>
 <p>We may update these terms. The date at the top shows the latest version. These terms are governed by the laws of Kenya.</p>""")
 
@@ -334,7 +371,7 @@ def build():
 <li>The web tools run in your own browser. Files you download with them go straight to your device.</li>
 <li>Your browser remembers which tools you switched on. That stays on your device.</li>
 <li>Rachael, the guide, runs in your browser. What you type to her isn't sent anywhere.</li>
-<li>The download buttons take you to GitHub, which hosts the app file. The site also asks GitHub for the newest app details and loads its font from Google Fonts. When you use the torrent link eater, your browser loads the WebTorrent tool from jsDelivr.</li>
+<li>The download buttons take you to GitHub, which hosts the app file. The site also asks GitHub for the newest app details and loads its font from Google Fonts. {"When you use the torrent link eater, your browser loads the WebTorrent tool from jsDelivr." if TORRENT_ON else ""}</li>
 <li>Magnet and torrent downloads connect your browser to other people sharing the same file, and they can see your IP address.</li>
 </ul>
 <h2>Contact</h2>
