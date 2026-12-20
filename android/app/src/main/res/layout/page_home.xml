@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center_horizontal"
+        android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="20dp">
+
+        <!-- The rings: sized in code to about 60% of the screen width, at most 230dp. -->
+        <com.atlasllc.anteater.RingsView
+            android:id="@+id/rings"
+            android:layout_width="230dp" android:layout_height="230dp"
+            android:layout_marginTop="4dp"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/tagline"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textSize="16sp" android:fontFamily="monospace"
+            android:textColor="@color/purple_glow" />
+
+        <!-- Link box -->
+        <LinearLayout style="@style/Glass" android:layout_marginTop="14dp">
+            <TextView style="@style/CardLabel" android:text="@string/label_link" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <FrameLayout
+                    android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1">
+                    <EditText
+                        android:id="@+id/link"
+                        android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:background="@drawable/field"
+                        android:hint="@string/hint_link"
+                        android:inputType="textUri" android:imeOptions="actionGo"
+                        android:singleLine="true" android:textSize="15sp"
+                        android:paddingStart="16dp" android:paddingEnd="44dp"
+                        android:textColor="@color/matrix_green" android:fontFamily="monospace"
+                        android:importantForAutofill="no" />
+                    <ImageView
+                        android:id="@+id/link_clear"
+                        android:layout_width="44dp" android:layout_height="44dp"
+                        android:layout_gravity="end|center_vertical" android:padding="12dp"
+                        android:src="@drawable/ic_close" android:tint="@color/text_muted"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/clear_link" android:visibility="gone" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/paste"
+                    android:layout_width="wrap_content" android:layout_height="52dp"
+                    android:layout_marginStart="8dp" android:minWidth="76dp"
+                    android:background="@drawable/glass_pill" android:gravity="center"
+                    android:paddingStart="14dp" android:paddingEnd="14dp"
+                    android:text="@string/paste" android:textColor="@color/text_soft"
+                    android:textSize="15sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/link_info"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:minHeight="20dp"
+                android:textSize="13sp" android:textColor="@color/text_muted" />
+
+            <TextView style="@style/CardLabel" android:layout_marginTop="10dp" android:text="@string/label_what" />
+            <com.atlasllc.anteater.FlowLayout
+                android:id="@+id/format_row"
+                android:layout_width="match_parent" android:layout_height="wrap_content">
+                <TextView android:id="@+id/format_mp4" style="@style/Chip" android:text="@string/format_video" />
+                <TextView android:id="@+id/format_audio" style="@style/Chip" android:text="@string/format_audio_any" />
+            </com.atlasllc.anteater.FlowLayout>
+            <TextView android:id="@+id/quality_label" style="@style/CardLabel" android:layout_marginTop="4dp" android:text="@string/label_quality" />
+            <com.atlasllc.anteater.FlowLayout
+                android:id="@+id/quality_row"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/go"
+                android:layout_width="match_parent" android:layout_height="56dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/button_main" android:gravity="center"
+                android:text="@string/download" android:textColor="@color/void_black"
+                android:textSize="18sp" android:textStyle="bold" />
+            <TextView
+                android:id="@+id/plan_pill" style="@style/Pill"
+                android:layout_gravity="center_horizontal" android:layout_marginTop="10dp"
+                android:textColor="@color/gold" />
+        </LinearLayout>
+
+        <!-- Progress card: the newest active download. Stop is always here while anything runs. -->
+        <LinearLayout
+            android:id="@+id/progress_card" style="@style/Glass"
+            android:layout_marginTop="12dp" android:visibility="gone">
+            <TextView
+                android:id="@+id/p_title"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="2" android:ellipsize="end"
+                android:textSize="14sp" android:textColor="@color/text_soft" />
+            <ProgressBar
+                android:id="@+id/p_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="8dp"
+                android:layout_marginTop="10dp" android:max="1000"
+                android:progressTint="@color/matrix_green"
+                android:progressBackgroundTint="@color/deep_purple" />
+            <TextView
+                android:id="@+id/p_stats"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:fontFamily="monospace"
+                android:textSize="13sp" android:textColor="@color/matrix_green" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView
+                    android:id="@+id/p_more"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:textSize="12sp" android:textColor="@color/text_muted" />
+                <TextView android:id="@+id/p_pause" style="@style/Pill" android:minWidth="88dp" android:layout_height="44dp" android:text="@string/pause" />
+                <TextView android:id="@+id/p_stop" style="@style/Pill" android:minWidth="80dp" android:layout_height="44dp"
+                    android:layout_marginStart="8dp" android:text="@string/cancel" android:textColor="@color/danger" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:gravity="center"
+            android:textSize="14sp" android:fontFamily="monospace"
+            android:textColor="@color/text_soft" />
+
+        <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/rights_note" android:textSize="12sp"
+            android:textColor="@color/text_muted" android:gravity="center" />
+    </LinearLayout>
+</ScrollView>

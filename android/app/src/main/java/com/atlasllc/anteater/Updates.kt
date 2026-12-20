@@ -31,17 +31,6 @@ object Updates {
             } catch (_: Exception) { }
         }
         val latest = prefs.getString("latest", null) ?: return@withContext null
-        if (isNewer(latest, BuildConfig.VERSION_NAME)) latest else null
-    }
-
-    /** "0.10" is newer than "0.9"; compares number by number. */
-    fun isNewer(a: String, b: String): Boolean {
-        val x = a.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-        val y = b.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val d = (x.getOrElse(i) { 0 }) - (y.getOrElse(i) { 0 })
-            if (d != 0) return d > 0
-        }
-        return false
+        if (Versions.isNewer(latest, BuildConfig.VERSION_NAME)) latest else null
     }
 }

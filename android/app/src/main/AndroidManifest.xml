@@ -14,7 +14,8 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Anteater"
         android:extractNativeLibs="true"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
 
         <!-- Short ATLAS opening, then the main screen. -->
         <activity
@@ -31,7 +32,8 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
             <!-- Lets people share a link to Anteater straight from YouTube, TikTok and others. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -45,5 +47,8 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- The notification's "Stop all" button. -->
+        <receiver android:name=".StopReceiver" android:exported="false" />
     </application>
 </manifest>

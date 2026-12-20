@@ -1,6 +1,7 @@
 package com.atlasllc.anteater
 
 import android.Manifest
+import android.app.RecoverableSecurityException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -8,17 +9,23 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.format.DateUtils
+import android.provider.MediaStore
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -26,264 +33,323 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job as CoJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var plan: Plan
+    private lateinit var settings: Settings
+    private lateinit var rain: MatrixRainView
+    private lateinit var rings: RingsView
+
+    // Home
     private lateinit var link: EditText
-    private lateinit var tagline: TextView
+    private lateinit var linkClear: View
+    private lateinit var linkInfo: TextView
     private lateinit var go: TextView
-    private lateinit var cancel: TextView
-    private lateinit var progress: ProgressBar
     private lateinit var status: TextView
     private lateinit var planPill: TextView
-    private lateinit var rings: RingsView
-    private lateinit var rain: MatrixRainView
-    private lateinit var plan: Plan
-
-    private lateinit var formatChips: List<TextView>
-    private lateinit var qualityChips: List<TextView>
-    private var audioOnly = false
-    private var height = 0
+    private lateinit var qualityRow: FlowLayout
+    private lateinit var qualityLabel: View
+    private lateinit var formatVideo: TextView
+    private lateinit var formatAudio: TextView
 
     private var engineReady = false
-    private var seenFinished = -1
-    private var xmasClosed = false
-    /** Set while the person is away paying on the website. */
+    private var sniffJob: CoJob? = null
+    private var sniffed: Sniffed? = null
+    private var sniffedUrl: String? = null
+    private var choices: List<QualityChoice> = defaultChoices()
     private var waitingForPayment = false
-    private var pendingAfterPermission: List<Job>? = null
+    private var pendingAfterPermission: List<DownloadItem>? = null
+    private var pendingDelete: DownloadItem? = null
+
+    // Tabs
+    private val tabs = listOf("home", "downloads", "library", "tools", "settings")
+    private var tab = "home"
+    private lateinit var navItems: List<View>
+    private lateinit var pageViews: List<View>
+
+    // Lists
+    private lateinit var dlAdapter: ItemAdapter
+    private lateinit var libAdapter: ItemAdapter
+    private var libFilter = "all"
+    private var libSort = "newest"
+    private var libQuery = ""
+
+    private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        val item = pendingDelete ?: return@registerForActivityResult
+        pendingDelete = null
+        if (res.resultCode == RESULT_OK) {
+            // Android 11+ deletes on its own; Android 10 needs a second try now that it's allowed.
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) runCatching { contentResolver.delete(Uri.parse(item.savedUri), null, null) }
+            DownloadStore.remove(item.id)
+            toast("Deleted")
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean("xmasClosed", xmasClosed)
+        outState.putString("tab", tab)
         outState.putBoolean("waitingForPayment", waitingForPayment)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        DownloadStore.load(applicationContext)
         plan = Plan(this)
+        settings = Settings(this)
         waitingForPayment = savedInstanceState?.getBoolean("waitingForPayment") == true
-
-        link = findViewById(R.id.link)
-        tagline = findViewById(R.id.tagline)
-        go = findViewById(R.id.go)
-        cancel = findViewById(R.id.cancel)
-        progress = findViewById(R.id.progress)
-        status = findViewById(R.id.status)
-        planPill = findViewById(R.id.plan_pill)
-        rings = findViewById(R.id.rings)
         rain = findViewById(R.id.rain)
+        rings = findViewById(R.id.rings)
+        applyMotion()
 
-        findViewById<TextView>(R.id.footer).text = "Anteater ${BuildConfig.VERSION_NAME} · a product of ATLAS LLC"
+        setUpNav()
+        setUpHome()
+        setUpDownloads()
+        setUpLibrary()
+        setUpTools()
+        setUpSettings()
+        findViewById<View>(R.id.open_settings).onTap { showTab("settings") }
 
-        // Christmas banner until Jan 3, 2027 (EAT); hides itself after that.
-        val xmas = findViewById<View>(R.id.xmas_banner)
-        xmasClosed = savedInstanceState?.getBoolean("xmasClosed") == true
-        if (Christmas.bannerOn() && !xmasClosed) {
-            xmas.visibility = View.VISIBLE
-            findViewById<View>(R.id.xmas_close).setOnClickListener {
-                xmas.visibility = View.GONE
-                xmasClosed = true
-            }
-        }
-
-        // A new funny line each time the app opens.
-        tagline.text = resources.getStringArray(R.array.taglines).random()
-
-        // MP4 / MP3 and quality as chips.
-        formatChips = listOf(findViewById(R.id.format_mp4), findViewById(R.id.format_mp3))
-        qualityChips = listOf(R.id.q_best, R.id.q_1080, R.id.q_720, R.id.q_480, R.id.q_360).map { findViewById(it) }
-        val heights = listOf(0, 1080, 720, 480, 360)
-        val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
-        audioOnly = prefs.getBoolean("audio_only", false)
-        height = prefs.getInt("height", 0)
-        formatChips.forEachIndexed { i, chip ->
-            chip.onTap {
-                audioOnly = i == 1
-                prefs.edit().putBoolean("audio_only", audioOnly).apply()
-                markChoices(heights)
-            }
-        }
-        qualityChips.forEachIndexed { i, chip ->
-            chip.onTap {
-                height = heights[i]
-                prefs.edit().putInt("height", height).apply()
-                markChoices(heights)
-            }
-        }
-        markChoices(heights)
-
-        findViewById<View>(R.id.paste).onTap { pasteFromClipboard() }
-        go.onTap { startDownload() }
-        cancel.onTap { DownloadService.stopCurrent() }
-        planPill.onTap { if (!plan.hasPass && plan.paymentsReady) showPassDialog() else status.text = plan.summary() }
-        link.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO) { startDownload(); true } else false
-        }
-        findViewById<View>(R.id.open_history).onTap { showHistory() }
-        findViewById<View>(R.id.soda).onTap { showTipDialog() }
-        findViewById<View>(R.id.share_app).onTap { shareApp() }
-
-        // Premium tiles: shown here, done on the website.
-        findViewById<View>(R.id.tile_pass).onTap { if (plan.hasPass) status.text = plan.summary() else openPay() }
-        findViewById<View>(R.id.tile_batch).onTap { showBatchDialog() }
-        findViewById<View>(R.id.tile_idm).onTap { Site.open(this, "#bar", plan) }
-        findViewById<View>(R.id.tile_rachael).onTap { Site.open(this, "#rachael", plan) }
-        findViewById<View>(R.id.tile_pc).onTap { Site.open(this, "", plan) }
-        val torrent = findViewById<LinearLayout>(R.id.tile_torrent)
-        if (Site.TORRENT_ON) {
-            torrent.onTap { Site.open(this, "torrent.html", plan) }
-        } else {
-            (torrent.getChildAt(1) as TextView).setText(R.string.tile_torrent_soon)
-            torrent.alpha = 0.55f
-            torrent.onTap { Toast.makeText(this, R.string.tile_torrent_soon, Toast.LENGTH_SHORT).show() }
-        }
-
-        findViewById<View>(R.id.update_get).onTap { Site.open(this, "#get", plan) }
-
+        showTab(savedInstanceState?.getString("tab") ?: intent?.getStringExtra(DownloadService.EXTRA_TAB) ?: "home")
         readSharedLink(intent)
-        if (intent?.getBooleanExtra(DownloadService.EXTRA_SHOW_HISTORY, false) == true) showHistory()
         prepareEngine()
-        watchDownloads()
-        checkForUpdate()
+        watchStore()
+        showBanner()
+        DownloadService.kick(applicationContext) // carries on anything queued before a restart
     }
 
-    private fun markChoices(heights: List<Int>) {
-        formatChips.forEachIndexed { i, c -> c.isSelected = (i == 1) == audioOnly }
-        qualityChips.forEachIndexed { i, c ->
-            c.isSelected = heights[i] == height
-            c.isEnabled = !audioOnly
-        }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rings.post { sizeRings() } // portrait and landscape get their own ring size
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(DownloadService.EXTRA_TAB)?.let { showTab(it) }
         readSharedLink(intent)
-        if (intent.getBooleanExtra(DownloadService.EXTRA_SHOW_HISTORY, false)) showHistory()
     }
 
-    /** Picks up a link shared from another app, like YouTube or TikTok. */
-    private fun readSharedLink(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = Regex("https?://\\S+").find(text)?.value ?: return
-        link.setText(url)
-        if (engineReady) startDownload()
-    }
+    // ---------------- Navigation ----------------
 
-    /** Unpacks yt-dlp, Python and ffmpeg on first run, then fetches the newest yt-dlp. */
-    private fun prepareEngine() {
-        if (!DownloadHub.state.value.busy) showStatus("Anteater is waking up…", busyBar = true)
-        lifecycleScope.launch {
-            val error = withContext(Dispatchers.IO) {
-                try { DownloadService.ensureEngine(applicationContext); null }
-                catch (e: Exception) { e.message ?: "unknown error" }
-            }
-            if (error != null) {
-                showStatus("Could not start the downloader: $error", isError = true)
-                go.isEnabled = false
-                return@launch
-            }
-            engineReady = true
-            try { plan.refreshReady() } catch (_: Exception) { }
-            refreshPlanPill()
-            if (!DownloadHub.state.value.busy) {
-                showStatus("Ready. Paste a link and feed it.\n" + plan.summary())
-                if (link.text.isNotBlank()) startDownload()
-            }
-
-            // Sites change often, so keep yt-dlp fresh. Failing here is fine.
-            withContext(Dispatchers.IO) {
-                try {
-                    if (!DownloadHub.state.value.busy) {
-                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
-                    }
-                } catch (_: Exception) { }
+    private fun setUpNav() {
+        val nav = findViewById<LinearLayout>(R.id.nav)
+        val icons = listOf(R.drawable.ic_nav_home, R.drawable.ic_nav_downloads, R.drawable.ic_nav_library, R.drawable.ic_nav_tools, R.drawable.ic_nav_settings)
+        val labels = listOf(R.string.nav_home, R.string.nav_downloads, R.string.nav_library, R.string.nav_tools, R.string.nav_settings)
+        val tint = ContextCompat.getColorStateList(this, R.color.nav_tint)
+        navItems = tabs.indices.map { i ->
+            LinearLayout(this, null, 0, R.style.NavItem).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(2); marginEnd = dp(2) }
+                contentDescription = getString(labels[i])
+                addView(ImageView(context).apply {
+                    setImageResource(icons[i]); imageTintList = tint
+                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                    isDuplicateParentStateEnabled = true
+                })
+                addView(TextView(context).apply {
+                    setText(labels[i]); textSize = 11f; setTextColor(tint)
+                    isDuplicateParentStateEnabled = true
+                })
+                setOnClickListener { showTab(tabs[i]) }
+                nav.addView(this)
             }
         }
+        pageViews = listOf(R.id.page_home, R.id.page_downloads, R.id.page_library, R.id.page_tools, R.id.page_settings).map { findViewById(it) }
     }
 
-    /** Follows the background downloader and mirrors it on screen. */
-    private fun watchDownloads() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                DownloadHub.read.collect { s ->
-                    if (seenFinished == -1) seenFinished = s.finishedCount
-                    val downloading = s.busy
-                    go.isEnabled = !downloading && engineReady
-                    cancel.visibility = if (downloading) View.VISIBLE else View.GONE
-                    rings.setFast(downloading)
-                    rain.setFast(downloading)
-                    if (downloading) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        progress.visibility = View.VISIBLE
-                        progress.isIndeterminate = s.percent < 0
-                        if (s.percent >= 0) progress.progress = s.percent.toInt()
-                        val more = if (s.waiting > 0) "\n${s.waiting} more link(s) waiting." else ""
-                        status.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_soft))
-                        status.text = when {
-                            s.message.startsWith("Skipped") || s.message.startsWith("Done") -> s.message + more
-                            s.percent >= 0 && s.etaSeconds > 0 -> "Chewing… ${s.percent.toInt()}% (${s.etaSeconds}s left)$more"
-                            s.percent >= 0 -> "Chewing… ${s.percent.toInt()}%$more"
-                            else -> "Chewing…$more"
-                        }
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        progress.visibility = View.GONE
-                        if (s.message.isNotBlank() && engineReady) {
-                            showStatus(
-                                if (s.isError) s.message else s.message + "\n" + plan.summary(),
-                                isError = s.isError
-                            )
-                        }
-                    }
-                    if (s.finishedCount != seenFinished) {
-                        seenFinished = s.finishedCount
-                        refreshPlanPill()
-                        if (!s.busy) {
-                            link.text.clear()
-                            tagline.text = resources.getStringArray(R.array.taglines).random()
-                            maybeShowTip()
-                        }
-                    }
+    private fun showTab(name: String) {
+        tab = if (name in tabs) name else "home"
+        val i = tabs.indexOf(tab)
+        pageViews.forEachIndexed { j, v -> v.visibility = if (j == i) View.VISIBLE else View.GONE }
+        navItems.forEachIndexed { j, v -> v.isSelected = j == i }
+        hideKeyboard()
+        if (tab == "library") pruneMissing()
+    }
+
+    // ---------------- Home ----------------
+
+    private fun setUpHome() {
+        link = findViewById(R.id.link)
+        linkClear = findViewById(R.id.link_clear)
+        linkInfo = findViewById(R.id.link_info)
+        go = findViewById(R.id.go)
+        status = findViewById(R.id.status)
+        planPill = findViewById(R.id.plan_pill)
+        qualityRow = findViewById(R.id.quality_row)
+        qualityLabel = findViewById(R.id.quality_label)
+        formatVideo = findViewById(R.id.format_mp4)
+        formatAudio = findViewById(R.id.format_audio)
+        findViewById<TextView>(R.id.tagline).text = resources.getStringArray(R.array.taglines).random()
+        sizeRings()
+
+        formatVideo.onTap { settings.audioOnly = false; renderChoices() }
+        formatAudio.onTap { settings.audioOnly = true; renderChoices() }
+        findViewById<View>(R.id.paste).onTap { pasteFromClipboard() }
+        linkClear.onTap { link.text.clear(); link.requestFocus() }
+        go.onTap { feed() }
+        planPill.onTap { if (!plan.hasPass && plan.paymentsReady) showPassDialog() else status(plan.summary()) }
+        link.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO) { feed(); true } else false
+        }
+        link.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) = onLinkChanged()
+        })
+        findViewById<View>(R.id.p_more).onTap { showTab("downloads") }
+        renderChoices()
+        onLinkChanged()
+    }
+
+    /** Rings take about 60% of the screen width (less in landscape), never more than 230dp. */
+    private fun sizeRings() {
+        val m = resources.displayMetrics
+        val size = minOf((m.widthPixels * 0.6f).toInt(), (m.heightPixels * 0.34f).toInt(), dp(230)).coerceAtLeast(dp(120))
+        rings.layoutParams = rings.layoutParams.apply { width = size; height = size }
+    }
+
+    private fun onLinkChanged() {
+        val text = link.text.toString()
+        linkClear.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        sniffJob?.cancel()
+        val check = Links.check(text)
+        if (text.isBlank()) {
+            linkInfo.text = ""
+            go.isEnabled = engineReady
+            sniffed = null; sniffedUrl = null; choices = defaultChoices(); renderChoices()
+            setRingsIdle()
+            return
+        }
+        when (check) {
+            is Links.Check.Bad -> {
+                linkInfo.setTextColor(color(R.color.danger))
+                linkInfo.text = check.reason
+                go.isEnabled = false
+                setRingsIdle()
+            }
+            is Links.Check.Ok -> {
+                go.isEnabled = engineReady
+                linkInfo.setTextColor(color(R.color.text_muted))
+                if (sniffedUrl == check.url && sniffed != null) return
+                linkInfo.text = (check.site?.let { "$it link" } ?: "Link") + " spotted."
+                if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) rings.setMode(RingsView.Mode.DETECTED)
+                if (settings.sniff) sniffJob = lifecycleScope.launch {
+                    delay(600) // wait until the person stops typing
+                    linkInfo.text = (check.site?.let { "$it link" } ?: "Link") + ": sniffing out qualities…"
+                    pulse(go, true)
+                    try {
+                        val s = Sniffer.sniff(applicationContext, check.url)
+                        sniffed = s; sniffedUrl = check.url
+                        choices = Qualities.choices(s.formats)
+                        val len = if (s.durationSec > 0) " · " + Sizes.time(s.durationSec.toLong()) else ""
+                        linkInfo.text = (s.title ?: check.site ?: "Ready") + len
+                        renderChoices()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        linkInfo.text = (check.site?.let { "$it link. " } ?: "") + "Couldn't look up its qualities; Anteater will still try."
+                        choices = defaultChoices(); renderChoices()
+                    } finally { pulse(go, false) }
                 }
             }
         }
     }
 
+    private fun setRingsIdle() {
+        if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) rings.setMode(RingsView.Mode.IDLE)
+    }
+
+    private fun defaultChoices() = listOf(0, 1080, 720, 480, 360).map { QualityChoice(it, if (it == 0) "Best" else "${it}p", 0) }
+
+    /** Format and quality chips. Qualities come from the link itself when it could be looked up. */
+    private fun renderChoices() {
+        val audio = settings.audioOnly
+        formatVideo.isSelected = !audio
+        formatAudio.isSelected = audio
+        formatAudio.text = "Audio (${settings.audioFormat.uppercase()})"
+        qualityRow.removeAllViews()
+        if (audio) {
+            (qualityLabel as TextView).text = getString(R.string.label_audio_format)
+            val est = sniffed?.let { Qualities.audioBytes(it.formats) } ?: 0
+            listOf("mp3", "m4a").forEach { f ->
+                qualityRow.addView(chip(f.uppercase() + if (est > 0) " · ~${Sizes.human(est)}" else "", settings.audioFormat == f) {
+                    settings.audioFormat = f; renderChoices()
+                })
+            }
+            return
+        }
+        (qualityLabel as TextView).text = getString(R.string.label_quality)
+        if (choices.none { it.height == settings.height }) settings.height = 0
+        choices.forEach { c ->
+            val label = c.label + if (c.bytes > 0) " · ~${Sizes.human(c.bytes)}" else ""
+            qualityRow.addView(chip(label, c.height == settings.height) { settings.height = c.height; renderChoices() })
+        }
+    }
+
+    private fun chip(text: String, selected: Boolean, action: () -> Unit): TextView =
+        (LayoutInflater.from(this).inflate(R.layout.chip, qualityRow, false) as TextView).apply {
+            this.text = text; isSelected = selected; onTap(action)
+        }
+
     private fun pasteFromClipboard() {
         val clip = (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-        if (text.isNullOrBlank()) {
-            showStatus("Nothing to paste. Copy a video link first.")
-            return
-        }
-        link.setText(Regex("https?://\\S+").find(text)?.value ?: text.trim())
+        if (text.isNullOrBlank()) { status("Nothing to paste. Copy a media link first."); return }
+        link.setText(Links.extract(text) ?: text.trim())
+        link.setSelection(link.text.length)
     }
 
-    private fun startDownload() {
-        if (!engineReady || DownloadHub.state.value.busy) return
-        val url = link.text.toString().trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
-            showStatus("That is not a full link. It should start with https://", isError = true)
-            return
-        }
+    private fun readSharedLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val url = Links.extract(intent.getStringExtra(Intent.EXTRA_TEXT)) ?: return
+        showTab("home")
+        link.setText(url)
+        if (engineReady) feed()
+    }
+
+    /** "Feed it": checks the link, the plan and doubles, then hands it to the background downloader. */
+    private fun feed() {
+        if (!engineReady) { status("Anteater is still waking up…"); return }
+        val check = Links.check(link.text.toString())
+        if (check is Links.Check.Bad) { status(check.reason, error = true); return }
+        val ok = check as Links.Check.Ok
         if (!plan.canDownload()) { showPassDialog(); return }
-        enqueue(listOf(Job(url, audioOnly, if (audioOnly) 0 else height)))
+        val item = DownloadItem(
+            url = ok.url, site = ok.site, title = sniffed?.takeIf { sniffedUrl == ok.url }?.title,
+            audioOnly = settings.audioOnly, height = if (settings.audioOnly) 0 else settings.height,
+            audioFormat = settings.audioFormat,
+        )
+        val all = DownloadStore.items.value
+        if (all.any { it.active && it.sameAs(item) }) { status("Already chewing that link. It's in Downloads."); return }
+        val done = all.firstOrNull { it.status == DlStatus.DONE && it.sameAs(item) }
+        buzz()
+        if (done != null) {
+            AlertDialog.Builder(this)
+                .setTitle("Already in your library")
+                .setMessage("You downloaded this before: ${done.savedName ?: done.title ?: "this file"}. Download it again?")
+                .setPositiveButton("Download again") { _, _ -> enqueue(listOf(item)) }
+                .setNegativeButton("Keep the one I have", null)
+                .show()
+            return
+        }
+        enqueue(listOf(item))
     }
 
-    /** Hands links to the background downloader, after asking for any permission it needs. */
-    private fun enqueue(jobs: List<Job>) {
+    private fun enqueue(items: List<DownloadItem>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            != PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            pendingAfterPermission = jobs
+            pendingAfterPermission = items
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
             return
         }
@@ -293,19 +359,525 @@ class MainActivity : AppCompatActivity() {
             !prefs.getBoolean("asked_notify", false)
         ) {
             prefs.edit().putBoolean("asked_notify", true).apply()
-            pendingAfterPermission = jobs
+            pendingAfterPermission = items
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
             return
         }
-        DownloadService.enqueue(applicationContext, jobs)
+        DownloadService.enqueue(applicationContext, items)
+        link.text.clear()
+        hideKeyboard()
+        status(if (items.size == 1) "Chewing… It keeps going if you leave the app." else "${items.size} links queued.")
     }
+
+    private fun prepareEngine() {
+        status("Anteater is waking up…")
+        go.isEnabled = false
+        lifecycleScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                try { DownloadService.ensureEngine(applicationContext); null } catch (e: Exception) { e.message ?: "unknown error" }
+            }
+            if (error != null) { status("Could not start the downloader: $error", error = true); return@launch }
+            engineReady = true
+            onLinkChanged()
+            try { plan.refreshReady() } catch (_: Exception) { }
+            planPill.text = plan.pill()
+            if (DownloadStore.items.value.none { it.active }) status("Ready. Paste a link and feed it.")
+            if (link.text.isNotBlank() && intent?.action == Intent.ACTION_SEND) feed()
+            // Sites change often, so keep yt-dlp fresh, once a day, when nothing is downloading.
+            val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
+            if (System.currentTimeMillis() - prefs.getLong("engine_updated", 0) > 24L * 3600_000 &&
+                DownloadStore.items.value.none { it.active }) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
+                        prefs.edit().putLong("engine_updated", System.currentTimeMillis()).apply()
+                    } catch (_: Exception) { }
+                }
+            }
+        }
+    }
+
+    /** Mirrors the download list on Home (progress card, rings), Downloads and Library. */
+    private fun watchStore() {
+        val card = findViewById<View>(R.id.progress_card)
+        val pTitle = findViewById<TextView>(R.id.p_title)
+        val pBar = findViewById<ProgressBar>(R.id.p_bar)
+        val pStats = findViewById<TextView>(R.id.p_stats)
+        val pMore = findViewById<TextView>(R.id.p_more)
+        val pPause = findViewById<TextView>(R.id.p_pause)
+        val pStop = findViewById<TextView>(R.id.p_stop)
+        var lastDone = -1
+        val shownFailures = mutableSetOf<String>()
+        var firstEmit = true
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                DownloadStore.items.collect { items ->
+                    val running = items.filter { it.status == DlStatus.RUNNING }
+                    val queued = items.filter { it.status == DlStatus.QUEUED }
+                    val focus = running.firstOrNull() ?: queued.lastOrNull()
+                        ?: items.firstOrNull { it.status == DlStatus.PAUSED }
+                    if (focus == null) {
+                        card.visibility = View.GONE
+                        rain.setFast(false)
+                        if (rings.isShown) onLinkChangedRingsOnly()
+                    } else {
+                        card.visibility = View.VISIBLE
+                        pTitle.text = focus.title ?: focus.url
+                        pBar.isIndeterminate = focus.status == DlStatus.RUNNING && focus.percent < 0
+                        if (focus.percent >= 0) pBar.progress = (focus.percent * 10).toInt()
+                        pStats.text = when (focus.status) {
+                            DlStatus.RUNNING -> statsLine(focus)
+                            DlStatus.QUEUED -> "Waiting for its turn…"
+                            else -> "Paused" + if (focus.percent >= 0) " at ${focus.percent.toInt()}%" else ""
+                        }
+                        val others = running.size + queued.size - if (focus.active) 1 else 0
+                        pMore.text = if (others > 0) "+$others more in Downloads ›" else "See all in Downloads ›"
+                        pPause.text = getString(if (focus.status == DlStatus.PAUSED) R.string.resume else R.string.pause)
+                        pPause.setOnClickListener {
+                            it.bounce()
+                            if (focus.status == DlStatus.PAUSED) DownloadService.resume(applicationContext, focus.id)
+                            else DownloadService.pause(focus.id)
+                        }
+                        pStop.setOnClickListener { it.bounce(); confirmCancel(focus) }
+                        val downloading = running.isNotEmpty()
+                        rain.setFast(downloading)
+                        if (downloading) rings.setMode(RingsView.Mode.DOWNLOADING, focus.percent) else onLinkChangedRingsOnly()
+                    }
+                    // Lists
+                    dlAdapter.submitList(downloadsOrder(items))
+                    findViewById<View>(R.id.dl_empty).visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+                    findViewById<TextView>(R.id.dl_pause_all).text =
+                        getString(if (items.none { it.active } && items.any { it.status == DlStatus.PAUSED }) R.string.resume_all else R.string.pause_all)
+                    renderLibrary(items)
+                    val doneCount = items.count { it.status == DlStatus.DONE }
+                    if (lastDone >= 0 && doneCount > lastDone) {
+                        planPill.text = plan.pill()
+                        val newest = items.filter { it.status == DlStatus.DONE }.maxByOrNull { it.finishedAt }
+                        status("Done! Saved to Downloads/Anteater: ${newest?.savedName ?: ""}")
+                        maybeShowTip()
+                    }
+                    lastDone = doneCount
+                    items.filter { it.status == DlStatus.FAILED && it.id !in shownFailures }.forEach { f ->
+                        shownFailures += f.id
+                        if (!firstEmit) status((f.note ?: "A download failed.") + "\nTap Retry in Downloads.", error = true)
+                    }
+                    firstEmit = false
+                }
+            }
+        }
+    }
+
+    private fun onLinkChangedRingsOnly() {
+        val ok = Links.check(link.text.toString()) is Links.Check.Ok
+        rings.setMode(if (ok) RingsView.Mode.DETECTED else RingsView.Mode.IDLE)
+    }
+
+    private fun statsLine(it: DownloadItem): String {
+        val parts = mutableListOf<String>()
+        parts += if (it.percent >= 0) "Chewing… ${it.percent.toInt()}%" else "Chewing…"
+        if (it.totalBytes > 0) parts += "${Sizes.human((it.totalBytes * it.percent.coerceAtLeast(0f) / 100).toLong())} / ${Sizes.human(it.totalBytes)}"
+        if (it.speed > 0) parts += "${Sizes.human(it.speed)}/s"
+        if (it.etaSeconds > 0) parts += Sizes.time(it.etaSeconds) + " left"
+        return parts.joinToString("  ·  ")
+    }
+
+    private fun confirmCancel(item: DownloadItem) {
+        AlertDialog.Builder(this)
+            .setTitle("Stop this download?")
+            .setMessage("Anteater stops and throws away what it has so far. To carry on later, use Pause instead.")
+            .setPositiveButton("Stop") { _, _ -> DownloadService.cancel(applicationContext, item.id) }
+            .setNegativeButton("Keep going", null)
+            .show()
+    }
+
+    // ---------------- Downloads ----------------
+
+    private fun setUpDownloads() {
+        dlAdapter = ItemAdapter(library = false) { item, action ->
+            when (action) {
+                "pause" -> DownloadService.pause(item.id)
+                "resume" -> DownloadService.resume(applicationContext, item.id)
+                "retry" -> DownloadService.retry(applicationContext, item.id)
+                "cancel" -> confirmCancel(item)
+                "remove" -> DownloadStore.remove(item.id)
+                "open" -> openFile(item)
+                "share" -> shareFile(item)
+            }
+        }
+        findViewById<RecyclerView>(R.id.dl_list).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = dlAdapter
+            itemAnimator = null // progress updates often; skip the flicker
+        }
+        findViewById<View>(R.id.dl_pause_all).onTap {
+            val items = DownloadStore.items.value
+            if (items.any { it.active }) DownloadService.stopAll()
+            else items.filter { it.status == DlStatus.PAUSED }.forEach { DownloadService.resume(applicationContext, it.id) }
+        }
+        findViewById<View>(R.id.dl_clear).onTap { DownloadStore.clearFinished() }
+    }
+
+    private fun downloadsOrder(items: List<DownloadItem>): List<DownloadItem> {
+        val rank = mapOf(DlStatus.RUNNING to 0, DlStatus.QUEUED to 1, DlStatus.PAUSED to 2, DlStatus.FAILED to 3, DlStatus.DONE to 4)
+        return items.sortedWith(compareBy<DownloadItem> { rank[it.status] }.thenByDescending { maxOf(it.finishedAt, it.createdAt) })
+    }
+
+    // ---------------- Library ----------------
+
+    private fun setUpLibrary() {
+        libAdapter = ItemAdapter(library = true) { item, action ->
+            when (action) {
+                "open" -> openFile(item)
+                "share" -> shareFile(item)
+                "fav" -> DownloadStore.update(item.id) { it.copy(favourite = !it.favourite) }
+                "info" -> showInfo(item)
+                "delete" -> confirmDelete(item)
+            }
+        }
+        findViewById<RecyclerView>(R.id.lib_list).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = libAdapter
+        }
+        val filters = findViewById<LinearLayout>(R.id.lib_filters)
+        val names = listOf("all" to "All", "video" to "Videos", "music" to "Music", "other" to "Other", "fav" to "★ Favourites", "recent" to "Recent")
+        names.forEach { (key, label) ->
+            val c = LayoutInflater.from(this).inflate(R.layout.chip, filters, false) as TextView
+            c.text = label
+            c.tag = key
+            c.onTap {
+                libFilter = key
+                for (i in 0 until filters.childCount) filters.getChildAt(i).isSelected = filters.getChildAt(i).tag == key
+                renderLibrary(DownloadStore.items.value)
+            }
+            c.isSelected = key == libFilter
+            filters.addView(c)
+        }
+        val sort = findViewById<TextView>(R.id.lib_sort)
+        val sortLabel = mapOf("newest" to "Newest first", "name" to "A to Z", "size" to "Biggest first")
+        sort.text = "Sort: " + sortLabel[libSort]
+        sort.onTap {
+            libSort = when (libSort) { "newest" -> "name"; "name" -> "size"; else -> "newest" }
+            sort.text = "Sort: " + sortLabel[libSort]
+            renderLibrary(DownloadStore.items.value)
+        }
+        findViewById<EditText>(R.id.lib_search).addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { libQuery = s?.toString().orEmpty(); renderLibrary(DownloadStore.items.value) }
+        })
+    }
+
+    private fun renderLibrary(items: List<DownloadItem>) {
+        val done = items.filter { it.status == DlStatus.DONE && it.savedUri != null }
+        val week = System.currentTimeMillis() - 7L * 24 * 3600_000
+        var list = done.filter {
+            when (libFilter) {
+                "video", "music", "other" -> it.kind == libFilter
+                "fav" -> it.favourite
+                "recent" -> it.finishedAt >= week
+                else -> true
+            }
+        }
+        if (libQuery.isNotBlank()) list = list.filter {
+            (it.title ?: "").contains(libQuery, true) || (it.savedName ?: "").contains(libQuery, true) || (it.site ?: "").contains(libQuery, true)
+        }
+        list = when (libSort) {
+            "name" -> list.sortedBy { (it.title ?: it.savedName ?: "").lowercase() }
+            "size" -> list.sortedByDescending { it.sizeBytes }
+            else -> list.sortedByDescending { it.finishedAt }
+        }
+        libAdapter.duplicates = Library.duplicateIds(done.map { Triple(it.id, it.savedName ?: it.title ?: "", it.sizeBytes) })
+        libAdapter.submitList(list)
+        val total = done.sumOf { it.sizeBytes }
+        val v = done.count { it.kind == "video" }; val m = done.count { it.kind == "music" }
+        findViewById<TextView>(R.id.lib_usage).text =
+            "${done.size} files · ${Sizes.human(total).takeIf { total > 0 } ?: "0 MB"} · $v videos, $m songs"
+        findViewById<View>(R.id.lib_empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /** Takes off the list any file that was deleted outside Anteater. */
+    private fun pruneMissing() {
+        lifecycleScope.launch {
+            val gone = withContext(Dispatchers.IO) {
+                DownloadStore.items.value.filter { it.status == DlStatus.DONE && it.savedUri != null && !exists(Uri.parse(it.savedUri)) }
+            }
+            gone.forEach { DownloadStore.remove(it.id) }
+            if (gone.isNotEmpty()) toast("${gone.size} file(s) were deleted outside Anteater and left the list.")
+        }
+    }
+
+    private fun exists(uri: Uri): Boolean = try {
+        if (uri.scheme == "file") File(uri.path!!).exists()
+        else contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } ?: false
+    } catch (_: SecurityException) { true } catch (_: Exception) { false }
+
+    private fun openFile(item: DownloadItem) {
+        val uri = item.savedUri?.let { Uri.parse(it) } ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, item.mime ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        } catch (_: Exception) { toast(getString(R.string.history_gone)) }
+    }
+
+    /** Shares the saved file itself, for example to WhatsApp. */
+    private fun shareFile(item: DownloadItem) {
+        val uri = item.savedUri?.let { Uri.parse(it) } ?: return
+        try {
+            val send = Intent(Intent.ACTION_SEND).setType(item.mime ?: "*/*")
+                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, getString(R.string.share)))
+        } catch (_: Exception) { toast(getString(R.string.history_gone)) }
+    }
+
+    private fun showInfo(item: DownloadItem) {
+        val rows = listOfNotNull(
+            "Name" to (item.savedName ?: "?"),
+            item.title?.let { "Title" to it },
+            "Type" to (item.mime ?: item.kind),
+            "Size" to Sizes.human(item.sizeBytes),
+            "Quality" to (if (item.audioOnly) item.audioFormat.uppercase() else if (item.height > 0) "${item.height}p" else "Best"),
+            item.site?.let { "From" to it },
+            "Saved" to android.text.format.DateFormat.getMediumDateFormat(this).format(item.finishedAt) + " " +
+                android.text.format.DateFormat.getTimeFormat(this).format(item.finishedAt),
+            "Folder" to "Downloads/Anteater",
+            "Link" to item.url,
+        )
+        AlertDialog.Builder(this)
+            .setTitle("File info")
+            .setMessage(rows.joinToString("\n\n") { "${it.first}\n${it.second}" })
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun confirmDelete(item: DownloadItem) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete this file?")
+            .setMessage("${item.savedName ?: "This file"} will be deleted from your phone. This can't be undone.")
+            .setPositiveButton(R.string.delete) { _, _ -> deleteFile(item) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun deleteFile(item: DownloadItem) {
+        val uri = item.savedUri?.let { Uri.parse(it) } ?: return
+        try {
+            if (uri.scheme == "file") File(uri.path!!).delete() else contentResolver.delete(uri, null, null)
+            DownloadStore.remove(item.id)
+            toast("Deleted")
+        } catch (e: SecurityException) {
+            // The phone asks the person first, for files Anteater no longer owns (for example after a reinstall).
+            val sender = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> MediaStore.createDeleteRequest(contentResolver, listOf(uri)).intentSender
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException -> e.userAction.actionIntent.intentSender
+                else -> null
+            }
+            if (sender == null) { toast("Anteater isn't allowed to delete that file. Use your Files app."); return }
+            pendingDelete = item
+            deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        } catch (_: Exception) {
+            toast("Couldn't delete that file.")
+        }
+    }
+
+    // ---------------- Tools ----------------
+
+    private fun setUpTools() {
+        val box = findViewById<LinearLayout>(R.id.tools_box)
+        fun section(title: String) = box.addView(TextView(this).apply {
+            text = title; textSize = 13f; letterSpacing = 0.12f; isAllCaps = true
+            setTextColor(color(R.color.text_muted)); setPadding(0, dp(18), 0, dp(4))
+        })
+        fun tile(title: String, sub: String, action: () -> Unit) = box.addView(
+            (LayoutInflater.from(this).inflate(R.layout.tool_row, box, false)).apply {
+                findViewById<TextView>(R.id.t_title).text = title
+                findViewById<TextView>(R.id.t_sub).text = sub
+                onTap(action)
+            })
+        section("In the app")
+        tile(getString(R.string.tile_batch), "Paste a list of links. Each one goes to the queue.") { showBatchDialog() }
+        tile("Check a link", "See a link's title, length, qualities and sizes before downloading.") { checkLinkDialog() }
+        tile("Update the downloader", "Fetch the newest yt-dlp so sites that changed work again.") { updateEngine() }
+        tile(getString(R.string.share_app), "Send Anteater to a friend on WhatsApp or anywhere.") { shareApp() }
+        tile(getString(R.string.soda_button), "Anteater has no ads. A soda keeps it going.") { showTipDialog() }
+        section("Premium on the website")
+        tile(getString(R.string.tile_pass) + " · KES 20", if (plan.hasPass) plan.summary() else getString(R.string.tile_pass_sub)) {
+            if (plan.hasPass) status(plan.summary()) else openPay()
+        }
+        tile(getString(R.string.tile_idm), getString(R.string.tile_idm_sub)) { Site.open(this, "#dlbar", plan) }
+        tile(getString(R.string.tile_pc), getString(R.string.tile_pc_sub)) { Site.open(this, "", plan) }
+        tile(getString(R.string.tile_rachael), getString(R.string.tile_rachael_sub)) { Site.open(this, "#rachael", plan) }
+        tile(getString(R.string.tile_torrent) + " · " + getString(R.string.tile_torrent_soon), "Magnet links are on the way.") {
+            if (Site.TORRENT_ON) Site.open(this, "torrent.html", plan) else toast(getString(R.string.tile_torrent_soon))
+        }
+    }
+
+    private fun checkLinkDialog() {
+        val box = EditText(this).apply {
+            hint = getString(R.string.hint_link); setSingleLine(); inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setText(Links.extract(link.text.toString()) ?: "")
+        }
+        AlertDialog.Builder(this).setTitle("Check a link").setView(box.also { it.setPadding(dp(20), dp(12), dp(20), dp(12)) })
+            .setPositiveButton("Check") { _, _ ->
+                val c = Links.check(box.text.toString())
+                if (c is Links.Check.Bad) { toast(c.reason); return@setPositiveButton }
+                val url = (c as Links.Check.Ok).url
+                toast("Sniffing…")
+                lifecycleScope.launch {
+                    try {
+                        val s = Sniffer.sniff(applicationContext, url)
+                        val q = Qualities.choices(s.formats).joinToString("\n") { "• ${it.label}" + if (it.bytes > 0) "  ~${Sizes.human(it.bytes)}" else "" }
+                        val a = Qualities.audioBytes(s.formats)
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle(s.title ?: "This link")
+                            .setMessage(listOfNotNull(
+                                c.site?.let { "From $it" },
+                                if (s.durationSec > 0) "Length ${Sizes.time(s.durationSec.toLong())}" else null,
+                                "Video\n$q",
+                                if (a > 0) "Audio only  ~${Sizes.human(a)}" else null,
+                            ).joinToString("\n\n"))
+                            .setPositiveButton("Download it") { _, _ -> showTab("home"); link.setText(url) }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                    } catch (e: Exception) {
+                        toast(DownloadService.friendlyError(e.message).lines().first())
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun updateEngine() {
+        if (DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) { toast("Wait for downloads to finish first."); return }
+        toast("Updating the downloader…")
+        lifecycleScope.launch {
+            val msg = withContext(Dispatchers.IO) {
+                try {
+                    DownloadService.ensureEngine(applicationContext)
+                    val r = YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
+                    getSharedPreferences("anteater", MODE_PRIVATE).edit().putLong("engine_updated", System.currentTimeMillis()).apply()
+                    if (r == YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE) "The downloader is already up to date." else "The downloader is updated."
+                } catch (e: Exception) { "Couldn't update right now. Check your internet." }
+            }
+            toast(msg)
+        }
+    }
+
+    // ---------------- Settings ----------------
+
+    private fun setUpSettings() {
+        val box = findViewById<LinearLayout>(R.id.settings_box)
+        fun label(t: String) = box.addView(TextView(this).apply {
+            text = t; textSize = 13f; letterSpacing = 0.12f; isAllCaps = true
+            setTextColor(color(R.color.text_muted)); setPadding(0, dp(18), 0, dp(8))
+        })
+        fun choiceRow(options: List<Pair<String, String>>, current: () -> String, set: (String) -> Unit) {
+            val row = FlowLayout(this)
+            fun refresh() { for (i in 0 until row.childCount) row.getChildAt(i).isSelected = row.getChildAt(i).tag == current() }
+            options.forEach { (key, text) ->
+                val c = LayoutInflater.from(this).inflate(R.layout.chip, row, false) as TextView
+                c.text = text; c.tag = key
+                c.onTap { set(key); refresh() }
+                row.addView(c)
+            }
+            refresh()
+            box.addView(row)
+        }
+        fun toggle(title: String, sub: String, get: () -> Boolean, set: (Boolean) -> Unit) {
+            val v = LayoutInflater.from(this).inflate(R.layout.toggle_row, box, false)
+            v.findViewById<TextView>(R.id.s_title).text = title
+            v.findViewById<TextView>(R.id.s_sub).text = sub
+            val sw = v.findViewById<androidx.appcompat.widget.SwitchCompat>(R.id.s_switch)
+            sw.isChecked = get()
+            sw.setOnCheckedChangeListener { _, on -> set(on) }
+            v.setOnClickListener { sw.toggle() }
+            box.addView(v)
+        }
+        fun button(title: String, sub: String, action: () -> Unit) = box.addView(
+            LayoutInflater.from(this).inflate(R.layout.tool_row, box, false).apply {
+                findViewById<TextView>(R.id.t_title).text = title
+                findViewById<TextView>(R.id.t_sub).text = sub
+                onTap(action)
+            })
+
+        label("Downloads")
+        choiceRow(listOf("video" to "Video (MP4)", "audio" to "Audio"), { if (settings.audioOnly) "audio" else "video" }) {
+            settings.audioOnly = it == "audio"; renderChoices()
+        }
+        choiceRow(listOf("0" to "Best", "1080" to "1080p", "720" to "720p", "480" to "480p", "360" to "360p"), { settings.height.toString() }) {
+            settings.height = it.toInt(); renderChoices()
+        }
+        label("Audio format")
+        choiceRow(listOf("mp3" to "MP3", "m4a" to "M4A"), { settings.audioFormat }) { settings.audioFormat = it; renderChoices() }
+        label("Downloads at the same time")
+        choiceRow(listOf("1" to "1", "2" to "2", "3" to "3"), { settings.parallel.toString() }) { settings.parallel = it.toInt(); DownloadService.kick(applicationContext) }
+        toggle("Look up qualities and sizes", "When you paste a link, Anteater checks what the site offers.", { settings.sniff }) { settings.sniff = it }
+        toggle("Carry on after a restart", "Downloads stopped by a restart start again by themselves.", { settings.autoResume }) { settings.autoResume = it }
+
+        label("Look and feel")
+        choiceRow(listOf("full" to "Full animation", "calm" to "Calm (saves battery)", "off" to "Off"), { settings.motion }) {
+            settings.motion = it; applyMotion()
+        }
+        toggle("Vibrate on Feed it", "A small tap when Anteater takes a link.", { settings.haptics }) { settings.haptics = it }
+
+        label("App")
+        button("Check for an Anteater update", "You have version ${BuildConfig.VERSION_NAME}.") {
+            lifecycleScope.launch {
+                val newer = Updates.newerVersion(applicationContext, force = true)
+                if (newer == null) toast("You have the newest Anteater.") else { showBanner(); toast("Anteater $newer is out.") }
+            }
+        }
+        button("Update the downloader", "Fetch the newest yt-dlp.") { updateEngine() }
+        button("Clear finished downloads", "Takes finished and failed items off the Downloads list. Your files stay.") {
+            DownloadStore.clearFinished(); toast("Cleared")
+        }
+        label("About")
+        button("Terms of use", "Only download what you have the right to save.") { Site.open(this, "terms.html") }
+        button("Privacy", "Your links stay on your phone.") { Site.open(this, "privacy.html") }
+        button("Contact and takedowns", "Reach Heywood at ATLAS.") { Site.open(this, "terms.html#contact") }
+        box.addView(TextView(this).apply {
+            text = "Anteater ${BuildConfig.VERSION_NAME} · a product of ATLAS LLC"
+            textSize = 12f; setTextColor(color(R.color.matrix_green_dim)); typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(0, dp(24), 0, 0)
+        })
+    }
+
+    private fun applyMotion() {
+        rain.setMotion(settings.motion)
+        rings.setMotion(settings.motion)
+    }
+
+    // ---------------- Banner: update notice first, then announcements ----------------
+
+    private fun showBanner() {
+        val bar = findViewById<View>(R.id.announce)
+        val text = findViewById<TextView>(R.id.announce_text)
+        val close = findViewById<View>(R.id.announce_close)
+        lifecycleScope.launch {
+            val prefs = getSharedPreferences("anteater_announcements", MODE_PRIVATE)
+            val newer = Updates.newerVersion(applicationContext)
+            if (newer != null && prefs.getString("update_dismissed", null) != newer) {
+                bar.setBackgroundResource(R.drawable.announce_info)
+                text.text = "Anteater $newer is out. Tap to get it."
+                bar.visibility = View.VISIBLE
+                bar.setOnClickListener { Site.open(this@MainActivity, "#get", plan) }
+                close.setOnClickListener { prefs.edit().putString("update_dismissed", newer).apply(); bar.visibility = View.GONE }
+                return@launch
+            }
+            val a = Announcements.current(applicationContext)
+            if (a == null) { bar.visibility = View.GONE; return@launch }
+            bar.setBackgroundResource(when (a.type) { "promo" -> R.drawable.announce_promo; "warning" -> R.drawable.announce_warning; else -> R.drawable.announce_info })
+            text.text = a.text
+            bar.visibility = View.VISIBLE
+            bar.setOnClickListener { a.link?.let { l -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l))) } } }
+            close.setOnClickListener { Announcements.dismiss(applicationContext, a.id); bar.visibility = View.GONE }
+        }
+    }
+
+    // ---------------- Payments, batch, tips, sharing ----------------
 
     private fun openPay() {
         waitingForPayment = true
         Site.open(this, "pay.html", plan)
     }
 
-    /** Free downloads used: the day pass is paid on the website, then Anteater checks for it here. */
     private fun showPassDialog() {
         val view = layoutInflater.inflate(R.layout.dialog_pass, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
@@ -320,22 +892,26 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    /** Several links at once. Needs a day pass, which is bought on the website. */
     private fun showBatchDialog() {
-        if (DownloadHub.state.value.busy) return
         if (plan.paymentsReady && !plan.hasPass) { showPassDialog(); return }
         val view = layoutInflater.inflate(R.layout.dialog_batch, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val box = view.findViewById<EditText>(R.id.batch_links)
         view.findViewById<Button>(R.id.batch_go).setOnClickListener {
-            val links = Regex("https?://\\S+").findAll(box.text).map { it.value }.distinct().toList()
-            if (links.isEmpty()) {
-                box.error = getString(R.string.batch_empty)
-                return@setOnClickListener
-            }
+            val links = Regex("""https?://\S+""").findAll(box.text).map { it.value }.distinct()
+                .mapNotNull { (Links.check(it) as? Links.Check.Ok) }.toList()
+            if (links.isEmpty()) { box.error = getString(R.string.batch_empty); return@setOnClickListener }
             dialog.dismiss()
-            enqueue(links.map { Job(it, audioOnly, if (audioOnly) 0 else height) })
+            val existing = DownloadStore.items.value
+            val items = links.map {
+                DownloadItem(url = it.url, site = it.site, audioOnly = settings.audioOnly,
+                    height = if (settings.audioOnly) 0 else settings.height, audioFormat = settings.audioFormat)
+            }.filter { n -> existing.none { it.active && it.sameAs(n) } }
+            if (items.isEmpty()) { status("Those links are already in Downloads."); return@setOnClickListener }
+            buzz()
+            enqueue(items)
+            showTab("downloads")
         }
         view.findViewById<Button>(R.id.batch_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
@@ -343,7 +919,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        refreshPlanPill()
+        planPill.text = plan.pill()
         if (plan.paymentsOpen) lifecycleScope.launch {
             try {
                 plan.refreshReady()
@@ -351,100 +927,18 @@ class MainActivity : AppCompatActivity() {
                 val now = plan.refreshPass()
                 if (now && !had && waitingForPayment) {
                     waitingForPayment = false
-                    showStatus(getString(R.string.pass_done) + "\n" + plan.summary())
-                } else if (!now && waitingForPayment && !DownloadHub.state.value.busy) {
-                    showStatus(getString(R.string.pass_web_wait))
-                }
+                    status(getString(R.string.pass_done) + "\n" + plan.summary())
+                } else if (!now && waitingForPayment) status(getString(R.string.pass_web_wait))
             } catch (_: Exception) { }
-            refreshPlanPill()
-        }
-    }
-
-    private fun refreshPlanPill() {
-        planPill.text = plan.pill()
-    }
-
-    private fun checkForUpdate() {
-        lifecycleScope.launch {
-            val newer = Updates.newerVersion(applicationContext) ?: return@launch
-            findViewById<TextView>(R.id.update_text).text =
-                getString(R.string.update_text, newer, BuildConfig.VERSION_NAME)
-            findViewById<View>(R.id.update_card).visibility = View.VISIBLE
-        }
-    }
-
-    /** The list of saved files, newest first, with Open and Share. */
-    private fun showHistory() {
-        val items = History(this).all()
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.panel)
-            setPadding(pad, pad, pad, pad)
-        }
-        list.addView(TextView(this).apply {
-            setText(R.string.history_title)
-            textSize = 20f
-            setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.matrix_green))
-            setPadding(0, 0, 0, pad / 2)
-        })
-        val dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(list) }).create()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        if (items.isEmpty()) {
-            list.addView(TextView(this).apply {
-                setText(R.string.history_empty)
-                setTextColor(ContextCompat.getColor(context, R.color.text_soft))
-            })
-        }
-        items.forEach { item ->
-            val row = layoutInflater.inflate(R.layout.row_history, list, false)
-            row.findViewById<TextView>(R.id.h_name).text = (if (item.audio) "♪ " else "▶ ") + item.name
-            row.findViewById<TextView>(R.id.h_when).text =
-                DateUtils.getRelativeTimeSpanString(item.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-            row.findViewById<View>(R.id.h_open).onTap { openSaved(item) }
-            row.findViewById<View>(R.id.h_share).onTap { shareSaved(item) }
-            list.addView(row)
-        }
-        if (items.isNotEmpty()) {
-            list.addView(TextView(this).apply {
-                setText(R.string.history_clear)
-                setTextColor(ContextCompat.getColor(context, R.color.text_muted))
-                setPadding(0, pad, 0, 0)
-                onTap { History(context).clear(); dialog.dismiss() }
-            })
-        }
-        dialog.show()
-    }
-
-    private fun openSaved(item: Saved) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(item.uri), item.mime)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.history_gone, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /** Shares the saved file itself, for example to WhatsApp. */
-    private fun shareSaved(item: Saved) {
-        try {
-            val send = Intent(Intent.ACTION_SEND).setType(item.mime)
-                .putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uri))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(send, getString(R.string.share)))
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.history_gone, Toast.LENGTH_SHORT).show()
+            planPill.text = plan.pill()
         }
     }
 
     private fun shareApp() {
         val text = getString(R.string.share_app_text, Site.SITE_URL)
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share_app)))
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share_app)))
     }
 
-    /** After a few downloads, and then once every few days, ask kindly for a soda. */
     private fun maybeShowTip() {
         val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
         val count = prefs.getInt("downloads", 0) + 1
@@ -461,56 +955,66 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.dialog_tip, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
         val mpesaBox = view.findViewById<View>(R.id.tip_mpesa)
-        if (TipConfig.MPESA_NUMBER.isBlank()) {
-            mpesaBox.visibility = View.GONE
-        } else {
-            view.findViewById<TextView>(R.id.tip_mpesa_label).setText(
-                if (TipConfig.MPESA_IS_TILL) R.string.tip_mpesa_till else R.string.tip_mpesa_send
-            )
+        if (TipConfig.MPESA_NUMBER.isBlank()) mpesaBox.visibility = View.GONE else {
+            view.findViewById<TextView>(R.id.tip_mpesa_label).setText(if (TipConfig.MPESA_IS_TILL) R.string.tip_mpesa_till else R.string.tip_mpesa_send)
             view.findViewById<TextView>(R.id.tip_mpesa_value).text = TipConfig.MPESA_NUMBER
-            view.findViewById<Button>(R.id.tip_mpesa_copy).setOnClickListener {
-                copyText("M-Pesa", TipConfig.MPESA_NUMBER)
-            }
+            view.findViewById<Button>(R.id.tip_mpesa_copy).setOnClickListener { copyText("M-Pesa", TipConfig.MPESA_NUMBER) }
         }
-
         val paypalBox = view.findViewById<View>(R.id.tip_paypal)
-        if (TipConfig.PAYPAL_EMAIL.isBlank()) {
-            paypalBox.visibility = View.GONE
-        } else {
+        if (TipConfig.PAYPAL_EMAIL.isBlank()) paypalBox.visibility = View.GONE else {
             view.findViewById<TextView>(R.id.tip_paypal_value).text = TipConfig.PAYPAL_EMAIL
-            view.findViewById<Button>(R.id.tip_paypal_copy).setOnClickListener {
-                copyText("PayPal", TipConfig.PAYPAL_EMAIL)
-            }
+            view.findViewById<Button>(R.id.tip_paypal_copy).setOnClickListener { copyText("PayPal", TipConfig.PAYPAL_EMAIL) }
         }
-
         view.findViewById<Button>(R.id.tip_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
     }
 
     private fun copyText(label: String, value: String) {
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText(label, value))
-        Toast.makeText(this, R.string.tip_copied, Toast.LENGTH_SHORT).show()
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value))
+        toast(getString(R.string.tip_copied))
     }
 
-    private fun showStatus(message: String, isError: Boolean = false, busyBar: Boolean = false) {
-        progress.visibility = if (busyBar) View.VISIBLE else View.GONE
-        if (busyBar) progress.isIndeterminate = true
-        status.setTextColor(ContextCompat.getColor(this, if (isError) R.color.danger else R.color.text_soft))
+    // ---------------- Small helpers ----------------
+
+    private fun status(message: String, error: Boolean = false) {
+        status.setTextColor(color(if (error) R.color.danger else R.color.text_soft))
         status.text = message
     }
 
+    private fun buzz() {
+        if (!settings.haptics) return
+        go.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    /** A soft breathing glow on Feed it while Anteater looks a link up. */
+    private fun pulse(v: View, on: Boolean) {
+        v.animate().cancel()
+        if (!on || settings.motion == "off") { v.alpha = 1f; return }
+        fun loop(down: Boolean) {
+            v.animate().alpha(if (down) 0.6f else 1f).setDuration(550).withEndAction {
+                if (sniffJob?.isActive == true) loop(!down) else v.alpha = 1f
+            }.start()
+        }
+        loop(true)
+    }
+
+    private fun hideKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun color(id: Int) = ContextCompat.getColor(this, id)
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        val jobs = pendingAfterPermission
+        val items = pendingAfterPermission
         pendingAfterPermission = null
         when (code) {
-            REQ_STORAGE -> if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED && jobs != null) enqueue(jobs)
-                else showStatus("Anteater needs storage permission to save videos.", isError = true)
-            // Downloads still run without notifications, so carry on either way.
-            REQ_NOTIFY -> if (jobs != null) DownloadService.enqueue(applicationContext, jobs)
+            REQ_STORAGE -> if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED && items != null) enqueue(items)
+                else status("Anteater needs storage permission to save files.", error = true)
+            REQ_NOTIFY -> if (items != null) { DownloadService.enqueue(applicationContext, items); link.text.clear(); status("Chewing…") }
         }
     }
 

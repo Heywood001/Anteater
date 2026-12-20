@@ -11,7 +11,11 @@ import android.util.AttributeSet
 import android.view.View
 import kotlin.random.Random
 
-/** Falling "matrix" characters in green, with a few purple streams. */
+/**
+ * Falling "matrix" characters in green, with a few purple streams.
+ * Draws only when a new row falls (about 16 times a second, 30 while downloading), uses a
+ * 16-bit trail picture to halve its memory, and stops while hidden or when animations are off.
+ */
 class MatrixRainView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
@@ -31,13 +35,28 @@ class MatrixRainView @JvmOverloads constructor(
     private var purple = BooleanArray(0)
     private var lastStep = 0L
     private var fast = false
+    private var motion = "full"
+    private var visibleNow = true
 
     fun setFast(value: Boolean) { fast = value }
+
+    /** "full", "calm" or "off", from Settings. */
+    fun setMotion(value: String) {
+        motion = value
+        visibility = if (value == "off") GONE else VISIBLE
+        invalidate()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        visibleNow = isVisible
+        if (isVisible) invalidate()
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
         trail?.recycle()
-        trail = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+        trail = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).also {
             trailCanvas = Canvas(it).apply { drawColor(Color.rgb(5, 5, 5)) }
         }
         val columns = (w / textSize).toInt() + 1
@@ -51,7 +70,7 @@ class MatrixRainView @JvmOverloads constructor(
         val bmp = trail ?: return
         val c = trailCanvas ?: return
         val now = SystemClock.uptimeMillis()
-        val stepMs = if (fast) 33L else 60L
+        val stepMs = when { motion == "calm" -> 110L; fast -> 33L; else -> 60L }
         if (now - lastStep >= stepMs) {
             lastStep = now
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fadePaint)
@@ -74,7 +93,7 @@ class MatrixRainView @JvmOverloads constructor(
             }
         }
         canvas.drawBitmap(bmp, 0f, 0f, blitPaint)
-        postInvalidateOnAnimation()
+        if (visibleNow && motion != "off") postInvalidateDelayed((stepMs - (SystemClock.uptimeMillis() - lastStep)).coerceIn(8L, stepMs))
     }
 
     override fun onDetachedFromWindow() {

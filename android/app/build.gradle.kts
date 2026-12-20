@@ -11,11 +11,13 @@ android {
         applicationId = "com.atlasllc.anteater"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.3"
+        versionCode = 6
+        versionName = "0.4"
     }
 
     buildFeatures { buildConfig = true }
+
+    testOptions { unitTests.isReturnDefaultValues = true }
 
     // Every release is signed with the same Anteater key, so updates install over older versions.
     // The key lives in GitHub secrets (ANTEATER_KEYSTORE_B64 and friends); the build writes it to a file.
@@ -65,6 +67,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-service:2.8.4")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

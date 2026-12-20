@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="@string/nav_library" style="@style/PageTitle" />
+    <EditText
+        android:id="@+id/lib_search"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/field" android:hint="@string/search_library"
+        android:inputType="text" android:imeOptions="actionSearch" android:singleLine="true"
+        android:paddingStart="16dp" android:paddingEnd="16dp" android:textSize="15sp"
+        android:textColor="@color/text_soft" android:importantForAutofill="no" />
+    <HorizontalScrollView
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="10dp" android:scrollbars="none">
+        <LinearLayout
+            android:id="@+id/lib_filters"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/lib_usage"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:textSize="12sp" android:textColor="@color/text_muted" />
+        <TextView android:id="@+id/lib_sort" style="@style/Pill" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/lib_empty"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="40dp" android:gravity="center"
+        android:text="@string/library_empty" android:textColor="@color/text_muted" android:visibility="gone" />
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/lib_list"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_marginTop="6dp"
+        android:clipToPadding="false" android:paddingBottom="12dp" />
+</LinearLayout>

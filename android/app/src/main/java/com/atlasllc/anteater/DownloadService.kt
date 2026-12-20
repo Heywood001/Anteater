@@ -28,183 +28,212 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
-import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Eats links in the background with a progress notification, so a download
- * keeps going when Anteater is closed, the screen turns off or the phone rotates.
+ * Eats queued links in the background with a progress notification, up to the number set in
+ * Settings at a time. Downloads keep going when Anteater is closed, can be paused and resumed
+ * (yt-dlp carries on from its partial file), and come back after a restart.
  */
 class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var running = false
+    private val schedule = Mutex()
     private var lastNotify = 0L
+    private var finishedThisRun = mutableListOf<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        DownloadStore.load(applicationContext)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCurrent()
-            return START_NOT_STICKY
-        }
-        startInForeground(notification("Getting ready…", -1f))
-        if (!running) {
-            running = true
-            scope.launch { drain() }
-        }
+        startInForeground(summary())
+        scope.launch { fill() }
         return START_NOT_STICKY
     }
 
     private fun startInForeground(n: Notification) {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, NOTE_ID, n, type)
     }
 
-    /** Works through the queue one link at a time, then stops. */
-    private suspend fun drain() {
+    /** Starts queued links until the parallel limit is reached; stops the service when all is done. */
+    private suspend fun fill(): Unit = schedule.withLock {
         try {
             ensureEngine(applicationContext)
-            while (true) {
-                val job = synchronized(queue) { queue.removeFirstOrNull() } ?: break
-                DownloadHub.update { it.copy(waiting = queueSize()) }
-                runJob(job)
-            }
         } catch (e: Exception) {
-            DownloadHub.update { it.copy(busy = false, message = friendlyError(e.message), isError = true) }
-        } finally {
-            running = false
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            val s = DownloadHub.state.value
-            if (!s.isError && s.lastSaved.isNotEmpty()) showDoneNotification(s.lastSaved)
-            stopSelf()
+            DownloadStore.items.value.filter { it.status == DlStatus.QUEUED }.forEach { item ->
+                DownloadStore.update(item.id) { it.copy(status = DlStatus.FAILED, note = "The downloader could not start: ${e.message}") }
+            }
         }
+        val limit = Settings(applicationContext).parallel
+        while (running.size < limit) {
+            val next = DownloadStore.nextQueued() ?: break
+            running[next.id] = ""
+            DownloadStore.update(next.id) { it.copy(status = DlStatus.RUNNING, note = null, percent = -1f) }
+            scope.launch {
+                runJob(next.id)
+                running.remove(next.id)
+                fill()
+            }
+        }
+        if (running.isEmpty()) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            if (finishedThisRun.isNotEmpty()) showDoneNotification(finishedThisRun.toList())
+            finishedThisRun.clear()
+            stopSelf()
+        } else notify(summary())
     }
 
-    private fun runJob(job: Job) {
-        val workDir = File(cacheDir, "anteater_" + System.currentTimeMillis()).apply { mkdirs() }
+    private fun workDir(id: String) = File(filesDir, "work/$id")
+
+    private fun runJob(id: String) {
+        val job = DownloadStore.get(id) ?: return
+        val dir = workDir(id).apply { mkdirs() }
         val request = YoutubeDLRequest(job.url).apply {
+            addOption("--ignore-config")
             addOption("--no-playlist")
             addOption("--no-mtime")
-            addOption("-P", workDir.absolutePath)
+            addOption("--windows-filenames")
+            addOption("--retries", "10")
+            addOption("--fragment-retries", "10")
+            addOption("--socket-timeout", "20")
+            addOption("--continue")
+            addOption("-P", dir.absolutePath)
             addOption("-o", "%(title).80B.%(ext)s")
             if (job.audioOnly) {
-                addOption("-f", "bestaudio/best")
-                addOption("-x")
-                addOption("--audio-format", "mp3")
-                addOption("--audio-quality", "0")
+                if (job.audioFormat == "m4a") {
+                    addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+                    addOption("-x"); addOption("--audio-format", "m4a")
+                } else {
+                    addOption("-f", "bestaudio/best")
+                    addOption("-x"); addOption("--audio-format", "mp3"); addOption("--audio-quality", "0")
+                }
             } else {
                 val h = if (job.height > 0) "[height<=${job.height}]" else ""
                 addOption("-f", "bv*$h[ext=mp4]+ba[ext=m4a]/b$h[ext=mp4]/bv*$h+ba/b$h/b")
                 addOption("--merge-output-format", "mp4")
             }
         }
-        val id = UUID.randomUUID().toString()
-        currentId = id
-        DownloadHub.update {
-            it.copy(busy = true, percent = -1f, etaSeconds = 0, isError = false, message = "Chewing…")
-        }
-        notify(notification("Chewing…", -1f))
+        val pid = "dl-$id"
         try {
-            YoutubeDL.getInstance().execute(request, id) { pct, eta, _ ->
-                DownloadHub.update { it.copy(percent = pct, etaSeconds = eta) }
-                val now = System.currentTimeMillis()
-                if (pct >= 0 && now - lastNotify > 700) {
-                    lastNotify = now
-                    notify(notification("Chewing… ${pct.toInt()}%", pct))
+            YoutubeDL.getInstance().execute(request, pid) { pct, eta, line ->
+                val p = ProgressLine.parse(line)
+                DownloadStore.update(id, persist = false) {
+                    it.copy(
+                        percent = if (pct >= 0) pct else it.percent, etaSeconds = eta,
+                        speed = if (p.bytesPerSecond > 0) p.bytesPerSecond else it.speed,
+                        totalBytes = if (p.totalBytes > 0) p.totalBytes else it.totalBytes,
+                    )
                 }
+                val now = System.currentTimeMillis()
+                if (now - lastNotify > 800) { lastNotify = now; notify(summary()) }
             }
-            val files = workDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") }
+            val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
             if (files.isNullOrEmpty()) throw Exception("No file came out")
-            val saved = files.map { saveToDownloads(it, job.audioOnly) }
+            val main = files.maxByOrNull { it.length() }!!
+            val size = main.length()
+            val (uri, mime) = saveToDownloads(main)
             Plan(applicationContext).recordDownload()
-            DownloadHub.update {
+            finishedThisRun += Names.safe(main.name)
+            DownloadStore.update(id) {
                 it.copy(
-                    busy = queueSize() > 0, percent = -1f, isError = false,
-                    message = "Done! Saved to Downloads/Anteater:\n" + saved.joinToString("\n"),
-                    finishedCount = it.finishedCount + 1, lastSaved = saved,
+                    status = DlStatus.DONE, percent = 100f, speed = 0, etaSeconds = 0, note = null,
+                    savedUri = uri.toString(), savedName = Names.safe(main.name), mime = mime,
+                    sizeBytes = size, title = it.title ?: main.nameWithoutExtension,
+                    finishedAt = System.currentTimeMillis(),
                 )
             }
+            dir.deleteRecursively()
         } catch (e: YoutubeDL.CanceledException) {
-            synchronized(queue) { queue.clear() }
-            DownloadHub.update { it.copy(busy = false, percent = -1f, message = "Stopped.", isError = false, waiting = 0) }
-        } catch (e: Exception) {
-            val msg = friendlyError(e.message)
-            val more = queueSize() > 0
-            DownloadHub.update {
-                it.copy(
-                    busy = more, percent = -1f, isError = !more,
-                    message = if (more) "Skipped one link: " + msg.lines().first() else msg,
-                )
+            when (requested.remove(id)) {
+                "pause" -> DownloadStore.update(id) { it.copy(status = DlStatus.PAUSED, speed = 0, note = "Paused") }
+                else -> { DownloadStore.remove(id); dir.deleteRecursively() }
             }
-        } finally {
-            currentId = null
-            workDir.deleteRecursively()
+        } catch (e: Exception) {
+            when (requested.remove(id)) {
+                "pause" -> DownloadStore.update(id) { it.copy(status = DlStatus.PAUSED, speed = 0, note = "Paused") }
+                "cancel" -> { DownloadStore.remove(id); dir.deleteRecursively() }
+                else -> DownloadStore.update(id) { it.copy(status = DlStatus.FAILED, speed = 0, note = friendlyError(e.message)) }
+            }
         }
     }
 
-    /** Moves the finished file into Downloads/Anteater and remembers it in History. */
-    private fun saveToDownloads(file: File, audio: Boolean): String {
+    /** Copies the finished file into Downloads/Anteater through MediaStore, never by a raw path. */
+    private fun saveToDownloads(file: File): Pair<Uri, String> {
+        val name = Names.safe(file.name)
         val ext = file.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
-        val uri: Uri
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, mime)
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Anteater")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
-            uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw Exception("Could not save the file")
             contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anteater")
-            dir.mkdirs()
-            val dest = File(dir, file.name)
-            file.copyTo(dest, overwrite = true)
-            uri = Uri.fromFile(dest)
+            return uri to mime
         }
-        History(applicationContext).add(file.name, uri.toString(), mime, audio)
-        return file.name
+        @Suppress("DEPRECATION")
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Anteater")
+        folder.mkdirs()
+        val dest = File(folder, name)
+        if (dest.canonicalPath.startsWith(folder.canonicalPath + File.separator).not()) throw Exception("Bad file name")
+        file.copyTo(dest, overwrite = true)
+        return Uri.fromFile(dest) to mime
     }
 
-    private fun notification(text: String, pct: Float): Notification {
+    private fun summary(): Notification {
         ensureChannel(this)
+        val all = DownloadStore.items.value
+        val active = all.filter { it.status == DlStatus.RUNNING }
+        val queued = all.count { it.status == DlStatus.QUEUED }
+        val pct = active.filter { it.percent >= 0 }.map { it.percent }.average().takeIf { !it.isNaN() } ?: -1.0
+        val speed = active.sumOf { it.speed }
+        val text = buildString {
+            append("Chewing ${active.size} link${if (active.size == 1) "" else "s"}")
+            if (pct >= 0) append(" · ${pct.toInt()}%")
+            if (speed > 0) append(" · ${Sizes.human(speed)}/s")
+            if (queued > 0) append(" · $queued waiting")
+        }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, Intent(this, MainActivity::class.java).putExtra(EXTRA_TAB, "downloads")
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, DownloadService::class.java).setAction(ACTION_STOP),
+        val stop = PendingIntent.getBroadcast(
+            this, 1, Intent(this, StopReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val waiting = queueSize()
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Anteater is eating")
-            .setContentText(if (waiting > 0) "$text · $waiting more waiting" else text)
-            .setProgress(100, pct.coerceAtLeast(0f).toInt(), pct < 0)
+            .setContentText(text)
+            .setProgress(100, pct.coerceAtLeast(0.0).toInt(), pct < 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
-            .addAction(0, "Stop", stop)
+            .addAction(0, "Stop all", stop)
             .build()
     }
 
     private fun showDoneNotification(names: List<String>) {
         ensureChannel(this)
         val open = PendingIntent.getActivity(
-            this, 2, Intent(this, MainActivity::class.java).putExtra(EXTRA_SHOW_HISTORY, true),
+            this, 2, Intent(this, MainActivity::class.java).putExtra(EXTRA_TAB, "library"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("Saved to Downloads/Anteater")
+            .setContentTitle(if (names.size == 1) "Saved to Downloads/Anteater" else "${names.size} files saved to Downloads/Anteater")
             .setContentText(names.joinToString(", "))
             .setAutoCancel(true)
             .setContentIntent(open)
@@ -215,7 +244,7 @@ class DownloadService : Service() {
     private fun notify(n: Notification, id: Int = NOTE_ID) {
         try {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(id, n)
-        } catch (_: SecurityException) { /* notifications turned off: the download still runs */ }
+        } catch (_: SecurityException) { /* notifications off: downloads still run */ }
     }
 
     override fun onDestroy() {
@@ -227,30 +256,60 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val NOTE_ID = 41
         private const val DONE_ID = 42
-        const val ACTION_STOP = "com.atlasllc.anteater.STOP"
-        const val EXTRA_SHOW_HISTORY = "show_history"
+        const val EXTRA_TAB = "tab"
 
-        private val queue = ArrayDeque<Job>()
-        @Volatile private var currentId: String? = null
+        /** Items whose process is running now. */
+        private val running = ConcurrentHashMap<String, String>()
+        /** What the person asked for a running item: "pause" or "cancel". */
+        private val requested = ConcurrentHashMap<String, String>()
         private val engineLock = Mutex()
         @Volatile private var engineReady = false
 
-        fun queueSize() = synchronized(queue) { queue.size }
-
-        /** Adds links to the queue and makes sure the service is eating. */
-        fun enqueue(ctx: Context, jobs: List<Job>) {
-            synchronized(queue) { queue.addAll(jobs) }
-            DownloadHub.update { it.copy(busy = true, waiting = queueSize(), isError = false, message = "Chewing…") }
+        /** Wakes the service so it starts whatever is queued. */
+        fun kick(ctx: Context) {
+            if (DownloadStore.nextQueued() == null) return
             val i = Intent(ctx, DownloadService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
         }
 
-        fun stopCurrent() {
-            synchronized(queue) { queue.clear() }
-            currentId?.let { YoutubeDL.getInstance().destroyProcessById(it) }
+        fun enqueue(ctx: Context, items: List<DownloadItem>) {
+            DownloadStore.add(items)
+            kick(ctx)
         }
 
-        /** Unpacks yt-dlp, Python and ffmpeg once. Safe to call many times. */
+        fun pause(id: String) {
+            val item = DownloadStore.get(id) ?: return
+            when (item.status) {
+                DlStatus.RUNNING -> { requested[id] = "pause"; YoutubeDL.getInstance().destroyProcessById("dl-$id") }
+                DlStatus.QUEUED -> DownloadStore.update(id) { it.copy(status = DlStatus.PAUSED, note = "Paused") }
+                else -> {}
+            }
+        }
+
+        fun resume(ctx: Context, id: String) {
+            DownloadStore.update(id) { it.copy(status = DlStatus.QUEUED, note = null) }
+            kick(ctx)
+        }
+
+        fun retry(ctx: Context, id: String) = resume(ctx, id)
+
+        /** Stops one download and throws away its partial file. */
+        fun cancel(ctx: Context, id: String) {
+            val item = DownloadStore.get(id) ?: return
+            if (item.status == DlStatus.RUNNING) {
+                requested[id] = "cancel"
+                YoutubeDL.getInstance().destroyProcessById("dl-$id")
+            } else {
+                DownloadStore.remove(id)
+                File(ctx.filesDir, "work/$id").deleteRecursively()
+            }
+        }
+
+        /** The notification's Stop all: pauses everything, so nothing downloaded is lost. */
+        fun stopAll() {
+            DownloadStore.items.value.filter { it.active }.forEach { pause(it.id) }
+        }
+
         suspend fun ensureEngine(ctx: Context) = engineLock.withLock {
             if (engineReady) return@withLock
             YoutubeDL.getInstance().init(ctx)
@@ -262,23 +321,31 @@ class DownloadService : Service() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
-                )
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
             }
         }
 
         fun friendlyError(raw: String?): String {
             val msg = raw.orEmpty()
             return when {
-                msg == "Stopped." -> "Stopped."
+                msg.contains("DRM", true) -> "This video is protected (DRM). Anteater doesn't get around that."
                 msg.contains("Unsupported URL", true) -> "Anteater can't eat this kind of link yet."
-                msg.contains("Private video", true) || msg.contains("login", true) ->
+                msg.contains("Private video", true) || msg.contains("login", true) || msg.contains("sign in", true) ->
                     "This video is private or needs a login."
-                msg.contains("Unable to download webpage", true) || msg.contains("network", true) ->
-                    "No internet, or the site didn't answer. Try again."
-                else -> "Could not download this link.\n" + msg.lines().lastOrNull { it.isNotBlank() }.orEmpty().take(200)
+                msg.contains("Unable to download webpage", true) || msg.contains("network", true) ||
+                    msg.contains("timed out", true) || msg.contains("resolve", true) ->
+                    "No internet, or the site didn't answer. Tap Retry."
+                msg.contains("No space", true) -> "Your phone is out of space."
+                else -> "Could not download this link.\n" + msg.lines().lastOrNull { it.isNotBlank() }.orEmpty().take(160)
             }
         }
+    }
+}
+
+/** The notification's "Stop all" button. */
+class StopReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        DownloadStore.load(context.applicationContext)
+        DownloadService.stopAll()
     }
 }

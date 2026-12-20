@@ -42,7 +42,7 @@ jobs:
           ANTEATER_KEYSTORE_PASSWORD: ${{ secrets.ANTEATER_KEYSTORE_PASSWORD }}
           ANTEATER_KEY_ALIAS: ${{ secrets.ANTEATER_KEY_ALIAS }}
           ANTEATER_KEY_PASSWORD: ${{ secrets.ANTEATER_KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle testDebugUnitTest assembleRelease --no-daemon --stacktrace
 
       - name: Publish the release
         env:

@@ -15,8 +15,10 @@ import android.view.View
 import kotlin.math.min
 
 /**
- * The anteater's "hole": layered patterned rings that turn in opposite
- * directions. They spin slowly while idle and fast while a video downloads.
+ * The anteater's "hole": layered patterned rings that turn in opposite directions.
+ * Idle: slow. A link pasted: a soft green pulse. Downloading: fast, with a progress arc.
+ * Redraws at most 30 times a second (60 while downloading), never while hidden,
+ * and not at all when animations are off in Settings.
  */
 class RingsView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
@@ -42,8 +44,44 @@ class RingsView @JvmOverloads constructor(
     private var targetSpeed = 1f
     private var lastFrame = 0L
 
-    fun setFast(fast: Boolean) {
-        targetSpeed = if (fast) 7f else 1f
+    enum class Mode { IDLE, DETECTED, DOWNLOADING }
+
+    private var mode = Mode.IDLE
+    private var motion = "full"
+    private var progress = -1f
+    private var pulse = 0f
+    private var visibleNow = true
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = green }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    fun setMode(m: Mode, progressPercent: Float = -1f) {
+        mode = m
+        progress = progressPercent
+        targetSpeed = when (m) { Mode.IDLE -> 1f; Mode.DETECTED -> 2.2f; Mode.DOWNLOADING -> 7f }
+        if (motion == "off") invalidate()
+    }
+
+    /** "full", "calm" or "off", from Settings. */
+    fun setMotion(value: String) {
+        motion = value
+        invalidate()
+    }
+
+    fun setFast(fast: Boolean) = setMode(if (fast) Mode.DOWNLOADING else Mode.IDLE)
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        visibleNow = isVisible
+        if (isVisible) { lastFrame = 0L; invalidate() }
+    }
+
+    private fun scheduleNext() {
+        if (!visibleNow || motion == "off") return
+        when {
+            motion == "calm" -> postInvalidateDelayed(66)
+            mode == Mode.DOWNLOADING -> postInvalidateOnAnimation()
+            else -> postInvalidateDelayed(33)
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -76,7 +114,7 @@ class RingsView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val now = SystemClock.uptimeMillis()
-        val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1000f).coerceAtMost(0.05f)
+        val dt = if (lastFrame == 0L || motion == "off") 0f else ((now - lastFrame) / 1000f).coerceAtMost(0.08f)
         lastFrame = now
         speed += (targetSpeed - speed) * min(1f, dt * 2.5f)
         outerAngle = (outerAngle + 14f * speed * dt) % 360f
@@ -130,6 +168,22 @@ class RingsView @JvmOverloads constructor(
         linePaint.color = purple
         canvas.drawCircle(cx, cy, r * 0.565f, linePaint)
 
-        postInvalidateOnAnimation()
+        // A link was spotted: a soft green breath around the pit.
+        if (mode == Mode.DETECTED && motion != "off") {
+            pulse = (pulse + dt * 1.6f) % 1f
+            val a = (1f - pulse)
+            glowPaint.strokeWidth = r * 0.03f
+            glowPaint.color = Color.argb((120 * a).toInt(), 43, 255, 106)
+            canvas.drawCircle(cx, cy, r * (0.6f + 0.25f * pulse), glowPaint)
+        }
+
+        // Downloading: a bright arc shows how far along it is.
+        if (mode == Mode.DOWNLOADING && progress >= 0f) {
+            arcPaint.strokeWidth = r * 0.035f
+            val rr = r * 0.5f
+            canvas.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, -90f, 3.6f * progress.coerceIn(0f, 100f), false, arcPaint)
+        }
+
+        scheduleNext()
     }
 }
