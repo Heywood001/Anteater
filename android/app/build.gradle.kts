@@ -22,7 +22,16 @@ android {
     // Every release is signed with the same Anteater key, so updates install over older versions.
     // The key lives in GitHub secrets (ANTEATER_KEYSTORE_B64 and friends); the build writes it to a file.
     signingConfigs {
+        // v1 + v2 + v3 signatures, so every Android installer accepts the file.
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
         create("anteater") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
             val ks = System.getenv("ANTEATER_KEYSTORE")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
