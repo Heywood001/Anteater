@@ -9,7 +9,7 @@
   const device = q.get("device") || "";
   const fromApp = /^[A-Za-z0-9_-]{4,64}$/.test(device);
   // Opens the Anteater app again on Android.
-  back.href = "intent://open#Intent;package=com.atlasllc.anteater;end";
+  back.href = "intent://open#Intent;scheme=anteater;package=com.atlasllc.anteater;end";
 
   const getJSON = async (path, opts) => {
     const r = await fetch(api + path, Object.assign({ cache: "no-store" }, opts || {}));
