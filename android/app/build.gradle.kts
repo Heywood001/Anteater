@@ -36,8 +36,10 @@ android {
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
                 storePassword = System.getenv("ANTEATER_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANTEATER_KEY_ALIAS")
-                keyPassword = System.getenv("ANTEATER_KEY_PASSWORD")
+                // Alias defaults to "anteater"; key password defaults to the store password (PKCS12).
+                keyAlias = System.getenv("ANTEATER_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "anteater"
+                keyPassword = System.getenv("ANTEATER_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("ANTEATER_KEYSTORE_PASSWORD")
             }
         }
     }

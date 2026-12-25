@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ class ItemAdapter(
     var duplicates: Set<String> = emptySet()
 
     class Holder(v: View) : RecyclerView.ViewHolder(v) {
+        val thumb: ImageView = v.findViewById(R.id.r_thumb)
         val kind: TextView = v.findViewById(R.id.r_kind)
         val title: TextView = v.findViewById(R.id.r_title)
         val badge: TextView = v.findViewById(R.id.r_badge)
@@ -37,6 +39,10 @@ class ItemAdapter(
         val ctx = h.itemView.context
         h.kind.text = when (it.kind) { "music" -> "♪"; "video" -> "▶"; else -> "◆" }
         h.title.text = it.title ?: it.savedName ?: it.url
+        val pic = if (it.status == DlStatus.DONE) it.savedUri else null
+        Thumbs.load(h.thumb, pic,
+            onNone = { h.thumb.visibility = View.GONE; h.kind.visibility = View.VISIBLE },
+            onShown = { h.thumb.visibility = View.VISIBLE; h.kind.visibility = View.GONE })
         val badge = when {
             library && it.favourite -> "★"
             library && it.id in duplicates -> "Duplicate"

@@ -27,7 +27,7 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANTEATER_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/anteater.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t"' | base64 -d > "$RUNNER_TEMP/anteater.jks" || { echo "::error::The text in ANTEATER_KEYSTORE_B64 could not be read. Paste anteater-keystore-b64.txt into it again."; exit 1; }
             echo "ANTEATER_KEYSTORE=$RUNNER_TEMP/anteater.jks" >> "$GITHUB_ENV"
           else
             echo "No signing key secret: this build uses a throwaway key."

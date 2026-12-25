@@ -683,6 +683,7 @@ class MainActivity : AppCompatActivity() {
         val uri = item.savedUri?.let { Uri.parse(it) } ?: return
         try {
             if (uri.scheme == "file") File(uri.path!!).delete() else contentResolver.delete(uri, null, null)
+            Thumbs.forget(item.savedUri)
             DownloadStore.remove(item.id)
             toast("Deleted")
         } catch (e: SecurityException) {
