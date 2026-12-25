@@ -1,6 +1,8 @@
 // GET /api/pass?device=...&account=...  ->  {passUntil}  (milliseconds, 0 if none)
 // Also settles payments still marked pending, in case Paystack's webhook is slow.
-import { json } from "../lib/config.js";
+import { json, preflight } from "../lib/config.js";
+
+export const OPTIONS = preflight;
 import { paymentsFor } from "../lib/db.js";
 import { settle } from "../lib/pass.js";
 

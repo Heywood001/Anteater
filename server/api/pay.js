@@ -1,7 +1,9 @@
 // POST /api/pay  {phone, device, account?}  ->  {paymentId}
 // Sends the KES 20 M-Pesa prompt to the customer's phone through Paystack.
 import crypto from "node:crypto";
-import { PASS_KES, json } from "../lib/config.js";
+import { PASS_KES, json, preflight } from "../lib/config.js";
+
+export const OPTIONS = preflight;
 import { addPayment } from "../lib/db.js";
 import { chargeMpesa, normalisePhone } from "../lib/paystack.js";
 
