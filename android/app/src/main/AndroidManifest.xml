@@ -40,6 +40,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- anteater://open: the website's "Back to Anteater" button after paying. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="anteater" android:host="open" />
+            </intent-filter>
         </activity>
 
         <!-- Keeps downloads going in the background, with a progress notification. -->

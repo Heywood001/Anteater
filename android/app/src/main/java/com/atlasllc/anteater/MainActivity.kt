@@ -345,7 +345,7 @@ class MainActivity : AppCompatActivity() {
         val check = Links.check(link.text.toString())
         if (check is Links.Check.Bad) { status(check.reason, error = true); return }
         val ok = check as Links.Check.Ok
-        if (!plan.canDownload()) { showPassDialog(); return }
+        if (!plan.canDownload(DownloadStore.items.value.count { it.active || it.status == DlStatus.PAUSED })) { showPassDialog(); return }
         val item = DownloadItem(
             url = ok.url, site = ok.site, title = sniffed?.takeIf { sniffedUrl == ok.url }?.title,
             audioOnly = settings.audioOnly, height = if (settings.audioOnly) 0 else settings.height,

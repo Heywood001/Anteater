@@ -37,7 +37,11 @@ class Plan(private val ctx: Context) {
      */
     val paymentsReady: Boolean get() = paymentsOpen && prefs.getBoolean("payments_ready", false)
 
-    fun canDownload(): Boolean = hasPass || freeLeft > 0 || !paymentsReady
+    /**
+     * True if one more link may be fed. Links already waiting or downloading count against the
+     * free ones too, so five free can't turn into fifty by queueing them all at once.
+     */
+    fun canDownload(inProgress: Int = 0): Boolean = hasPass || !paymentsReady || freeLeft - inProgress > 0
 
     /** Asks the server whether payments are switched on, and remembers the answer. */
     suspend fun refreshReady(): Boolean = withContext(Dispatchers.IO) {
@@ -93,6 +97,8 @@ class Plan(private val ctx: Context) {
         if (!paymentsOpen) return@withContext hasPass
         val q = "device=" + deviceId + (account?.let { "&account=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "")
         val res = get("/api/pass?$q")
+        // Only a real answer changes the saved pass; a server hiccup must not wipe a paid pass.
+        if (!res.has("passUntil")) return@withContext hasPass
         val until = res.optLong("passUntil", 0L)
         prefs.edit().putLong("pass_until", until).apply()
         System.currentTimeMillis() < until

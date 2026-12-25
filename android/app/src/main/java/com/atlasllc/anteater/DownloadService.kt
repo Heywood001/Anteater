@@ -176,7 +176,13 @@ class DownloadService : Service() {
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: throw Exception("Could not save the file")
-            contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            try {
+                contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+            } catch (e: Exception) {
+                // Don't leave a half-written, hidden entry behind (for example when the phone is full).
+                runCatching { contentResolver.delete(uri, null, null) }
+                throw e
+            }
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             contentResolver.update(uri, values, null, null)
@@ -330,6 +336,14 @@ class DownloadService : Service() {
             return when {
                 msg.contains("DRM", true) -> "This video is protected (DRM). Anteater doesn't get around that."
                 msg.contains("Unsupported URL", true) -> "Anteater can't eat this kind of link yet."
+                msg.contains("not a bot", true) || msg.contains("HTTP Error 429", true) ->
+                    "The site is checking for robots and paused Anteater. Try again later or on another network."
+                msg.contains("HTTP Error 403", true) ->
+                    "The site refused the download. Tap Retry; if it keeps failing, Tools > Update the downloader."
+                msg.contains("age-restrict", true) || msg.contains("age restrict", true) || msg.contains("confirm your age", true) ->
+                    "This video is age-restricted and needs a login. Anteater can't open it."
+                msg.contains("available in your country", true) || msg.contains("geo-restrict", true) || msg.contains("geo restrict", true) ->
+                    "This video isn't available in Kenya."
                 msg.contains("Private video", true) || msg.contains("login", true) || msg.contains("sign in", true) ->
                     "This video is private or needs a login."
                 msg.contains("Unable to download webpage", true) || msg.contains("network", true) ||
