@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anteater: I eat links.</title>
+<meta name="description" content="Anteater eats links: paste or share a link and save the video or song. Free Android app, plus web tools for torrents and fast downloads.">
+<meta name="theme-color" content="#050505">
+<meta property="og:title" content="Anteater: I eat links.">
+<meta property="og:description" content="Anteater eats links: paste or share a link and save the video or song. Free Android app, plus web tools for torrents and fast downloads.">
+<meta property="og:image" content="https://anteater.unbiasedplanet.co.ke/assets/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://anteater.unbiasedplanet.co.ke/">
+<link rel="canonical" href="https://anteater.unbiasedplanet.co.ke/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anteater">
+<meta property="og:image:alt" content="Anteater: I eat links. Free Android app and web download tools.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Changa:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="rain" aria-hidden="true"></canvas>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/favicon.png" alt="" width="34" height="34">ANTEATER</a>
+    <nav class="nav" aria-label="Main">
+      <a href="about.html">About</a>
+      <a href="features.html">Features</a>
+      <a href="install.html">Install</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="page">
+  <section class="stage" aria-label="Feed Anteater a link">
+    <div class="hero-bar" id="portal">
+      <div class="hero-in">
+        <p class="ov-title">ANTEATER</p>
+        <p class="ov-sub" id="portal-sub">I eat links.</p>
+        <form class="feed" id="feed" autocomplete="off">
+          <label class="skip" for="feed-input">Link to feed Anteater</label>
+          <input id="feed-input" type="text" inputmode="url" placeholder="Paste a link and feed me…" spellcheck="false">
+          <button class="btn btn-main" type="submit">Feed it</button>
+        </form>
+      </div>
+    </div>
+    <p class="quip" id="quip" aria-live="off"><span id="quip-text">I eat links.</span><span class="cursor" aria-hidden="true">&nbsp;</span></p>
+    <p class="reply" id="reply" aria-live="polite"></p>
+  </section>
+
+  <section class="block" id="tools" aria-labelledby="tools-title">
+    <div class="wrap">
+      <h2 id="tools-title">Switch on a tool</h2>
+      <p class="sub">Two web tools that work alongside the app, on a phone or a computer.</p>
+      <div class="toggles">
+        <button class="toggle soon" id="toggle-torrent" type="button" aria-pressed="false" data-soon="1">
+          <span class="switch" aria-hidden="true"></span>
+          <span><strong class="t">Torrent link eater <span class="tag">Coming soon</span></strong>
+          <span class="d">Magnet links and .torrent files, right in your browser. It's on its way.</span></span>
+        </button>
+        <button class="toggle" id="toggle-bar" type="button" aria-pressed="false">
+          <span class="switch" aria-hidden="true"></span>
+          <span><strong class="t">Download list <span class="tag live">Open</span></strong>
+          <span class="d">Like IDM: the bar at the bottom of the screen and the green drop ring are always there. Big files come in 6 parts, with pause and resume.</span></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="block" id="get" aria-labelledby="get-title">
+    <div class="wrap">
+      <h2 id="get-title">Get Anteater</h2>
+      <p class="sub">Paste or share a video link in the app, pick MP4 or MP3, and it's saved on your phone.</p>
+      <div class="downloads">
+        <a class="btn btn-main pulse" href="https://github.com/Heywood001/Anteater/releases/latest/download/anteater-arm64.apk">Download for Android</a>
+        <a class="btn btn-ghost" href="https://github.com/Heywood001/Anteater/releases/latest/download/anteater-armv7.apk">Android, older phones</a>
+        <a class="btn btn-soon" id="pc-btn" href="#tools">PC: coming soon</a>
+      </div>
+      <div class="apk-facts"><div class="apk" data-apk="anteater-arm64.apk"><b>Android</b> <span data-f="ver">v0.2.1</span> · <span data-f="size">55 MB</span> · <span data-f="date">16 Dec 2026</span><br><span class="sha">SHA-256 <code data-f="sha" title="7ca1d49715c7d81d65f82d8aeef288484730c35455ca94e00557325befb84bba">7ca1d497…b84bba</code> <button type="button" class="mini ghost copy-sha" data-sha="7ca1d49715c7d81d65f82d8aeef288484730c35455ca94e00557325befb84bba">Copy</button></span></div><div class="apk" data-apk="anteater-armv7.apk"><b>Older phones</b> <span data-f="ver">v0.2.1</span> · <span data-f="size">49 MB</span> · <span data-f="date">16 Dec 2026</span><br><span class="sha">SHA-256 <code data-f="sha" title="0c02054873a400faaabdf6cd40794c2a511396b7290304fd61850a1fffe2d45e">0c020548…e2d45e</code> <button type="button" class="mini ghost copy-sha" data-sha="0c02054873a400faaabdf6cd40794c2a511396b7290304fd61850a1fffe2d45e">Copy</button></span></div></div>
+      <p class="version">Check a download: the SHA-256 of the file on your phone should match the one shown. <a href="install.html#check">How</a></p>
+      <p class="price-line"><b>5 downloads free.</b> Then <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="more-title">
+    <div class="wrap">
+      <h2 id="more-title">Everything else</h2>
+      <p class="sub">Each opens its own page. They're in the menu at the top too.</p>
+      <div class="tiles">
+        <a class="tile" href="about.html"><i>→</i><b>About us</b><span>Who makes Anteater, and why.</span></a>
+        <a class="tile" href="features.html"><i>→</i><b>Features</b><span>What the app and the web tools do.</span></a>
+        <a class="tile" href="install.html"><i>→</i><b>How to install</b><span>Four steps to get the app on your phone.</span></a>
+        <a class="tile" href="pricing.html"><i>→</i><b>Pricing</b><span>5 free, then KES 20 a day.</span></a>
+        <a class="tile" href="terms.html"><i>→</i><b>Terms</b><span>Fair use, and how takedowns work.</span></a>
+        <a class="tile" href="privacy.html"><i>→</i><b>Privacy</b><span>Your links stay on your device.</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<aside class="dlbar on" id="dlbar" aria-label="Downloads">
+  <div class="dlbar-head"><b id="dlbar-title" role="button" tabindex="0">⇣ Downloads</b><span class="count" id="dlbar-count">empty</span><button type="button" class="dl-head-btn" id="dl-pauseall">Pause all</button><button type="button" class="dl-head-btn" id="dl-clear">Clear done</button><button type="button" id="dlbar-close" aria-label="Open or close the download list" aria-expanded="false">▴</button></div>
+  <ul id="dlbar-list"></ul>
+</aside>
+<button class="droptarget on" id="droptarget" type="button" aria-label="Anteater drop target: drag a link here to download it, or tap to show the download bar">
+  <span class="ring"></span><span class="lbl"><span>DROP<small>links here</small></span></span>
+</button>
+<div class="page-drop" id="page-drop" aria-hidden="true">Drop it. I'll eat it.</div>
+<div class="dl-qr" id="dl-qr" hidden role="dialog" aria-label="Open this link on your phone">
+  <div class="dl-qr-box"><button type="button" id="dl-qr-close" aria-label="Close">×</button>
+    <p><b>Scan with your phone</b> to open this link there, then share it to the Anteater app.</p>
+    <div class="qr"></div><p class="qr-url"></p></div>
+</div>
+<footer>
+  <div class="wrap">
+    <span>© <span id="year">2026</span> Anteater is a product of ATLAS CAPITAL LLC. Only download what you have the right to save.</span>
+    <nav aria-label="Footer">
+      <a href="terms.html#takedown">Copyright and takedowns</a>
+      <a href="terms.html#contact">Contact</a>
+      <a href="https://www.facebook.com/profile.php?id=61597638749184" rel="noopener">Facebook</a>
+      <a href="https://github.com/Heywood001/Anteater/releases" rel="noopener">All releases</a>
+    </nav>
+    <p class="sisters">More from ATLAS: <a href="https://jazawatu.co.ke" rel="noopener">Jaza Watu</a> · <a href="https://unbiasedplanet.co.ke" rel="noopener">Unbiased Planet</a></p>
+  </div>
+</footer>
+<script src="assets/site.js" defer></script>
+<script src="assets/home.js" defer></script>
+<script src="assets/vendor/qrcode.js" defer></script>
+<script src="assets/links.js" defer></script>
+</body>
+</html>
