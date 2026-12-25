@@ -64,21 +64,22 @@ class Plan(private val ctx: Context) {
     fun pill(): String = when {
         hasPass -> {
             val mins = (passUntil - System.currentTimeMillis()) / 60000
-            "Day pass · ${mins / 60}h ${mins % 60}m left"
+            if (mins >= 48 * 60) "Pass · ${mins / (24 * 60)} days left" else "Pass · ${mins / 60}h ${mins % 60}m left"
         }
         !paymentsReady -> "Free for now"
         freeLeft > 0 -> "$freeLeft of ${PlanConfig.FREE_DOWNLOADS} free left"
-        else -> "Day pass · KES ${PlanConfig.DAY_PASS_KES}"
+        else -> "Get a pass · from KES ${PlanConfig.DAY_PASS_KES}"
     }
 
     fun summary(): String = when {
         hasPass -> {
             val mins = (passUntil - System.currentTimeMillis()) / 60000
-            "Day pass on: unlimited downloads for ${mins / 60}h ${mins % 60}m more."
+            "Pass on: unlimited downloads and whole playlists for " +
+                (if (mins >= 48 * 60) "${mins / (24 * 60)} more days." else "${mins / 60}h ${mins % 60}m more.")
         }
         !paymentsReady -> "Free downloads for everyone while M-Pesa payments are set up."
         freeLeft > 0 -> "$freeLeft free download${if (freeLeft == 1) "" else "s"} left."
-        else -> "Free downloads used. A day of unlimited downloads is KES ${PlanConfig.DAY_PASS_KES}."
+        else -> "Free downloads used. Passes start at KES ${PlanConfig.DAY_PASS_KES} a day."
     }
 
     /** Asks the server to send an M-Pesa prompt to this phone number. Returns a payment id. */

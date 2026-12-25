@@ -333,3 +333,9 @@ mark.todo{background:#ffd54a;color:#1a1400;padding:1px 6px;border-radius:4px;fon
 .pay-state{font-size:17px;margin:0}
 .pay-note{min-height:1.4em;color:#d9c6ff}
 .toggle.soon{opacity:.6}
+
+.plan-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 16px}
+.plan-opt{display:flex;flex-direction:column;gap:2px;text-align:left;padding:12px 14px;border-radius:16px;border:2px solid rgba(138,43,226,.5);background:rgba(14,11,20,.7);color:var(--text);cursor:pointer;font:inherit;transition:border-color .2s,box-shadow .2s,transform .15s}
+.plan-opt:hover{transform:translateY(-2px)}
+.plan-opt b{font-size:16px}.plan-opt span{font-size:20px;color:var(--green);font-weight:700}.plan-opt small{color:var(--muted);font-size:13px}
+.plan-opt.on{border-color:var(--green);box-shadow:0 0 18px rgba(43,255,106,.35)}

@@ -46,6 +46,36 @@ object Links {
         return Check.Ok(url, siteName(host))
     }
 
+    /**
+     * A YouTube playlist: a /playlist page, or a video opened from a playlist (watch?v=…&list=…).
+     * Mixes and radio lists (list=RD…) never end, so they don't count.
+     */
+    fun playlistKind(url: String): Playlist {
+        val host = url.substringAfter("://").substringBefore('/').substringBefore('?').lowercase(Locale.ROOT)
+        val site = siteName(host)
+        if (site != "YouTube") return Playlist.NONE
+        val list = Regex("""[?&]list=([A-Za-z0-9_-]+)""").find(url)?.groupValues?.get(1) ?: return Playlist.NONE
+        if (list.startsWith("RD") || list.startsWith("UL") || list == "WL" || list == "LL") return Playlist.NONE
+        val path = url.substringAfter("://").substringAfter('/', "").substringBefore('?')
+        return if (path.startsWith("playlist")) Playlist.WHOLE else Playlist.VIDEO_IN_LIST
+    }
+
+    enum class Playlist { NONE, WHOLE, VIDEO_IN_LIST }
+
+    /** The playlist page for a link like watch?v=…&list=…, so the whole list can be read. */
+    fun playlistUrl(url: String): String? =
+        Regex("""[?&]list=([A-Za-z0-9_-]+)""").find(url)?.groupValues?.get(1)
+            ?.let { "https://www.youtube.com/playlist?list=$it" }
+
+    /** Reads yt-dlp's "--print url<TAB>title" lines into (url, title) pairs, skipping junk. */
+    fun parsePlaylistLines(out: String, max: Int = 50): List<Pair<String, String?>> =
+        out.lineSequence().map { it.trim() }.filter { it.startsWith("http") }
+            .map { line ->
+                val url = line.substringBefore('\t').trim()
+                val title = line.substringAfter('\t', "").trim().takeIf { it.isNotBlank() && it != "NA" }
+                url to title
+            }.distinctBy { it.first }.take(max).toList()
+
     fun siteName(host: String): String? {
         val h = host.removePrefix("www.").removePrefix("m.").removePrefix("vm.").removePrefix("mobile.")
         return known.firstOrNull { (d, _) -> h == d || h.endsWith(".$d") }?.second

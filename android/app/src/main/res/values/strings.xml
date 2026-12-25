@@ -70,7 +70,7 @@
     <string name="label_quality">Quality</string>
     <string name="premium_title">Premium</string>
     <string name="premium_note">opens the Anteater website</string>
-    <string name="tile_pass">Day pass</string>
+    <string name="tile_pass">Get a pass</string>
     <string name="tile_pass_sub">KES 20 for 24 hours of unlimited downloads</string>
     <string name="tile_batch">Many links at once</string>
     <string name="tile_batch_sub">Feed a whole list. Needs a day pass</string>
@@ -87,8 +87,8 @@
     <string name="share_app_text">I use Anteater to save videos on my phone. Paste a link, get the video. Get it free here: %1$s</string>
     <string name="plan_tap_pay">Get a day pass</string>
     <string name="notify_ask">Anteater shows download progress in a notification, so downloads keep going when you leave the app.</string>
-    <string name="pass_web_body">You have used your %1$d free downloads. A day pass is KES %2$d for unlimited downloads for the next %3$d hours. You pay with M-Pesa on the Anteater website, then come back here.</string>
-    <string name="pass_web_go">Pay KES %1$d on the website</string>
+    <string name="pass_web_body">You have used your %1$d free downloads. A day pass is KES %2$d for %3$d hours of unlimited downloads, and whole playlists. A week or a month costs less per day. You pay with M-Pesa on the Anteater website, then come back here.</string>
+    <string name="pass_web_go">Choose a pass from KES %1$d</string>
     <string name="pass_web_wait">Waiting for your payment… Come back to Anteater after paying.</string>
     <string-array name="qualities">
         <item>Best</item>

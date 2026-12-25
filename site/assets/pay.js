@@ -17,13 +17,35 @@
     if (!r.ok) throw new Error(j.error || "The payments server didn't answer.");
     return j;
   };
+  const plansBox = $("pay-plans");
+  let plans = [{ id: "day", kes: 20, hours: 24, name: "Day pass" }];
+  let chosen = q.get("plan") || "day";
+  const perDay = (p) => Math.round(p.kes / (p.hours / 24));
+  const drawPlans = () => {
+    plansBox.innerHTML = "";
+    if (!plans.some((p) => p.id === chosen)) chosen = plans[0].id;
+    plans.forEach((p) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plan-opt" + (p.id === chosen ? " on" : "");
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", p.id === chosen ? "true" : "false");
+      const days = p.hours / 24;
+      b.innerHTML = "<b>" + p.name + "</b><span>KES " + p.kes + "</span><small>" +
+        (days <= 1 ? "24 hours" : days + " days, about KES " + perDay(p) + " a day") + "</small>";
+      b.addEventListener("click", () => { chosen = p.id; drawPlans(); });
+      plansBox.appendChild(b);
+    });
+    const p = plans.find((x) => x.id === chosen);
+    $("pay-go").textContent = "Pay KES " + p.kes;
+  };
   const until = (ms) => new Date(ms).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
   const passOn = async () => {
     const j = await getJSON("/api/pass?device=" + encodeURIComponent(device));
     return j.passUntil > Date.now() ? j.passUntil : 0;
   };
   const showPass = (ms) => {
-    state.innerHTML = "<b>Your day pass is on</b> until " + until(ms) + ". Unlimited downloads in the app.";
+    state.innerHTML = "<b>Your pass is on</b> until " + until(ms) + ". Unlimited downloads in the app.";
     form.hidden = true;
     back.hidden = false;
   };
@@ -41,9 +63,11 @@
         back.hidden = false;
         return;
       }
+      if (Array.isArray(h.plans) && h.plans.length) plans = h.plans;
       const ms = await passOn();
       if (ms) return showPass(ms);
-      state.textContent = "Pay KES 20 for 24 hours of unlimited downloads on this phone.";
+      state.textContent = "Choose a pass for unlimited downloads on this phone.";
+      drawPlans();
       form.hidden = false;
     } catch (e) {
       state.textContent = "Payments can't be reached right now. Try again in a minute.";
@@ -59,7 +83,7 @@
     note.textContent = "Sending the M-Pesa prompt…";
     try {
       await getJSON("/api/pay", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ phone, device, amount: 20 }) });
+        body: JSON.stringify({ phone, device, plan: chosen }) });
       note.textContent = "Check your phone and enter your M-Pesa PIN.";
       for (let i = 0; i < 24; i++) {
         await new Promise((r) => setTimeout(r, 5000));

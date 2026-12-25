@@ -1,5 +1,5 @@
 // GET /api/health  ->  says whether the server is up and which settings are still missing.
-import { json, preflight, PAYSTACK_SECRET, SUPABASE_URL, SUPABASE_KEY } from "../lib/config.js";
+import { json, plansOnSale, preflight, PAYSTACK_SECRET, SUPABASE_URL, SUPABASE_KEY } from "../lib/config.js";
 
 export const OPTIONS = preflight;
 
@@ -10,5 +10,6 @@ export function GET() {
     paymentsReady: PAYSTACK_SECRET.startsWith("sk_live_") && Boolean(SUPABASE_URL && SUPABASE_KEY),
     paystackKey: PAYSTACK_SECRET ? (PAYSTACK_SECRET.startsWith("sk_live_") ? "live" : "test") : "missing",
     database: SUPABASE_URL && SUPABASE_KEY ? "set" : "missing",
+    plans: plansOnSale(),
   });
 }

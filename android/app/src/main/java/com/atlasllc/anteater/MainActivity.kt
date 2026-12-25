@@ -36,6 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job as CoJob
 import kotlinx.coroutines.delay
@@ -340,11 +341,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** "Feed it": checks the link, the plan and doubles, then hands it to the background downloader. */
-    private fun feed() {
+    private fun feed(onlyThisVideo: Boolean = false) {
         if (!engineReady) { status("Anteater is still waking up…"); return }
         val check = Links.check(link.text.toString())
         if (check is Links.Check.Bad) { status(check.reason, error = true); return }
         val ok = check as Links.Check.Ok
+        val kind = Links.playlistKind(ok.url)
+        if (!onlyThisVideo && kind != Links.Playlist.NONE) { askPlaylist(ok, kind); return }
         if (!plan.canDownload(DownloadStore.items.value.count { it.active || it.status == DlStatus.PAUSED })) { showPassDialog(); return }
         val item = DownloadItem(
             url = ok.url, site = ok.site, title = sniffed?.takeIf { sniffedUrl == ok.url }?.title,
@@ -365,6 +368,52 @@ class MainActivity : AppCompatActivity() {
             return
         }
         enqueue(listOf(item))
+    }
+
+    /** A playlist link: offer the whole list (a pass feature once payments are on), or just this video. */
+    private fun askPlaylist(ok: Links.Check.Ok, kind: Links.Playlist) {
+        val b = AlertDialog.Builder(this)
+            .setTitle("This link is a playlist")
+            .setMessage(
+                if (plan.paymentsReady && !plan.hasPass) "Whole playlists come with a pass. You can still take just this video."
+                else "Anteater can eat the whole playlist, up to 50 videos, one after another."
+            )
+            .setPositiveButton("Whole playlist") { _, _ ->
+                if (plan.paymentsReady && !plan.hasPass) showPassDialog() else eatPlaylist(ok)
+            }
+        if (kind == Links.Playlist.VIDEO_IN_LIST) b.setNeutralButton("Just this video") { _, _ -> feed(onlyThisVideo = true) }
+        b.setNegativeButton("Not now", null).show()
+    }
+
+    private fun eatPlaylist(ok: Links.Check.Ok) {
+        val listUrl = Links.playlistUrl(ok.url) ?: ok.url
+        status("Reading the playlist…")
+        lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    val req = YoutubeDLRequest(listUrl).apply {
+                        addOption("--ignore-config")
+                        addOption("--flat-playlist")
+                        addOption("--playlist-end", "50")
+                        addOption("--print", "%(url)s\t%(title)s")
+                    }
+                    Links.parsePlaylistLines(YoutubeDL.getInstance().execute(req).out)
+                } catch (e: Exception) { null }
+            }
+            if (found == null) { status("Couldn't read that playlist. Try again, or feed one video.", error = true); return@launch }
+            if (found.isEmpty()) { status("That playlist looks empty or private.", error = true); return@launch }
+            val existing = DownloadStore.items.value
+            val items = found.map { (url, title) ->
+                DownloadItem(url = url, site = ok.site, title = title, audioOnly = settings.audioOnly,
+                    height = if (settings.audioOnly) 0 else settings.height, audioFormat = settings.audioFormat)
+            }.filter { n -> existing.none { (it.active || it.status == DlStatus.PAUSED) && it.sameAs(n) } }
+            if (items.isEmpty()) { status("That playlist is already in Downloads."); return@launch }
+            buzz()
+            link.text.clear()
+            status("${items.size} video${if (items.size == 1) "" else "s"} from the playlist are in Downloads.")
+            enqueue(items)
+            showTab("downloads")
+        }
     }
 
     private fun enqueue(items: List<DownloadItem>) {

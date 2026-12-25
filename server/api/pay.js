@@ -1,7 +1,7 @@
 // POST /api/pay  {phone, device, account?}  ->  {paymentId}
 // Sends the KES 20 M-Pesa prompt to the customer's phone through Paystack.
 import crypto from "node:crypto";
-import { PASS_KES, json, preflight } from "../lib/config.js";
+import { json, planFor, preflight } from "../lib/config.js";
 
 export const OPTIONS = preflight;
 import { addPayment, promptsSince, ACCOUNT_RE } from "../lib/db.js";
@@ -25,6 +25,9 @@ export async function POST(request) {
   const account = body.account && ACCOUNT_RE.test(String(body.account)) ? String(body.account) : null;
   if (!phone) return json({ error: "That is not a Safaricom number." }, 400);
   if (!/^[A-Za-z0-9_-]{4,64}$/.test(device)) return json({ error: "Missing device." }, 400);
+  // The price always comes from the server, never from what the phone or page sends.
+  const plan = planFor(body.plan || "day");
+  if (!plan) return json({ error: "That pass isn't on sale." }, 400);
 
   // At most 3 M-Pesa prompts per phone app in 10 minutes, so nobody can flood a number with prompts.
   const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -36,11 +39,11 @@ export async function POST(request) {
 
   const reference = `ant_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
   // The phone number is not stored: Paystack keeps it with the payment.
-  await addPayment({ reference, device, account, amount_kes: PASS_KES, status: "pending" });
+  await addPayment({ reference, device, account, amount_kes: plan.kes, status: "pending" });
   try {
-    await chargeMpesa({ phone, kes: PASS_KES, reference, metadata: { device, account } });
+    await chargeMpesa({ phone, kes: plan.kes, reference, metadata: { device, account, plan: plan.id } });
   } catch (e) {
     return json({ error: e.message }, 502);
   }
-  return json({ paymentId: reference });
+  return json({ paymentId: reference, plan: plan.id, kes: plan.kes });
 }

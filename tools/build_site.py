@@ -129,11 +129,12 @@ def page(file, title, desc, body):
         '<script src="assets/site.js" defer></script>\n</body>\n</html>\n'
     (SITE / file).write_text(html)
 
-PAY_BODY = f"""<h1>Day pass</h1>
-<p class="lede">KES 20 with M-Pesa gets this phone unlimited Anteater downloads for 24 hours.</p>
+PAY_BODY = f"""<h1>Passes</h1>
+<p class="lede">KES 20 with M-Pesa gets this phone unlimited Anteater downloads for 24 hours. A week or a month costs less per day.</p>
 <div class="plan best paybox" id="paybox" data-api="{PAY_API}">
   <p class="pay-state" id="pay-state" aria-live="polite">Checking payments…</p>
   <form id="pay-form" hidden autocomplete="on">
+    <div class="plan-pick" id="pay-plans" role="radiogroup" aria-label="Choose a pass"></div>
     <label for="pay-phone">Your M-Pesa number</label>
     <input id="pay-phone" type="tel" inputmode="tel" placeholder="0712 345 678" autocomplete="tel">
     <button class="btn btn-main" type="submit" id="pay-go">Pay KES 20</button>
@@ -141,7 +142,7 @@ PAY_BODY = f"""<h1>Day pass</h1>
   <p class="pay-note" id="pay-note" aria-live="polite"></p>
   <a class="btn btn-ghost" id="pay-back" href="#" hidden>Back to the Anteater app</a>
 </div>
-<p class="note">The day pass belongs to the phone you opened this page from in the Anteater app. You get the M-Pesa prompt on your phone and type your PIN there; we never see your PIN.</p>
+<p class="note">The pass belongs to the phone you opened this page from in the Anteater app. You get the M-Pesa prompt on your phone and type your PIN there; we never see your PIN.</p>
 <script src="assets/pay.js" defer></script>"""
 
 TORRENT_PANEL_HTML = """  <section class="block torrent" id="torrent-panel" hidden aria-labelledby="tor-title">
@@ -320,17 +321,19 @@ def build():
 <p class="lede">Try Anteater free. When you need more, a day of unlimited downloads costs less than a soda.</p>
 <div class="plans">
   <div class="plan"><h2 style="margin-top:0">Free</h2><div class="amt">KES 0</div><ul><li>Your first 5 downloads in the app</li><li>MP4 and MP3</li><li>No sign-in needed</li></ul></div>
-  <div class="plan best"><h2 style="margin-top:0">Day pass</h2><div class="amt">KES 20 <small>/ 24 hours</small></div><ul><li>Unlimited downloads for a whole day</li><li>Many links at once</li><li>Pay with M-Pesa on this website</li></ul></div>
+  <div class="plan"><h2 style="margin-top:0">Day pass</h2><div class="amt">KES 20 <small>/ 24 hours</small></div><ul><li>Unlimited downloads for a whole day</li><li>Many links at once, and whole playlists</li><li>Pay with M-Pesa on this website</li></ul></div>
+  <div class="plan best"><h2 style="margin-top:0">Week pass</h2><div class="amt">KES 100 <small>/ 7 days</small></div><ul><li>Everything in the day pass</li><li>About KES 14 a day</li><li>Pay once a week</li></ul></div>
+  <div class="plan"><h2 style="margin-top:0">Month pass</h2><div class="amt">KES 300 <small>/ 30 days</small></div><ul><li>Everything in the week pass</li><li>The best value: KES 10 a day</li><li>Pay once a month</li></ul></div>
 </div>
 <h2>How it works</h2>
 <ol class="steps">
   <li><span>Use your 5 free downloads in the Anteater app.</span></li>
-  <li><span>Tap <b>Day pass</b> in the app. It opens the pay page on this website.</span></li>
-  <li><span>Pay KES 20 with M-Pesa. Go back to the app: your day pass is on and lasts 24 hours.</span></li>
+  <li><span>Tap <b>Get a pass</b> in the app. It opens the pay page on this website.</span></li>
+  <li><span>Pick a day, week or month and pay with M-Pesa. Go back to the app: your pass is on.</span></li>
 </ol>
 <p class="note">Until M-Pesa payments are switched on, every download in the app is free.</p>""")
 
-    page("pay.html", "Day pass", "Pay KES 20 with M-Pesa for a day of unlimited Anteater downloads.", PAY_BODY)
+    page("pay.html", "Passes", "Pay with M-Pesa for a day, week or month of unlimited Anteater downloads.", PAY_BODY)
 
     page("terms.html", "Terms of use", PAGES[4][3], f"""<h1>Terms of use</h1>
 <p class="updated">Last updated 16 December 2026</p>

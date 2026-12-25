@@ -1,4 +1,4 @@
-import { PASS_HOURS, PASS_KES } from "./config.js";
+import { PLANS, planByAmount } from "./config.js";
 import { getPayment, updatePayment } from "./db.js";
 import { verify } from "./paystack.js";
 
@@ -17,12 +17,14 @@ export async function settle(reference, latestPassUntil = 0) {
     }
     return row;
   }
-  if (tx.currency !== "KES" || tx.amount !== PASS_KES * 100) {
+  // Paid amount must match what this payment was started for, and a plan that is on sale.
+  const planId = planByAmount(row.amount_kes);
+  if (tx.currency !== "KES" || !planId || tx.amount !== row.amount_kes * 100) {
     await updatePayment(reference, { status: "wrong_amount" });
     return row;
   }
   const start = Math.max(Date.now(), latestPassUntil);
-  const passUntil = new Date(start + PASS_HOURS * 3600 * 1000).toISOString();
+  const passUntil = new Date(start + PLANS[planId].hours * 3600 * 1000).toISOString();
   const [updated] = await updatePayment(reference, { status: "paid", pass_until: passUntil });
   return updated;
 }
