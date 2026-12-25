@@ -3,5 +3,10 @@
   "private": true,
   "type": "module",
   "description": "Payments server for the Anteater app: Paystack M-Pesa day passes",
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
 }
