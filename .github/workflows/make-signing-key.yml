@@ -1,0 +1,84 @@
+name: Make the Anteater signing key (run once)
+
+# Run this once to make the fixed key that signs every public Anteater release,
+# so new versions install as updates instead of needing an uninstall.
+#
+# Before running it, add ONE repository secret yourself:
+#   ANTEATER_KEYSTORE_PASSWORD  - a strong password you choose (12+ characters). Write it down.
+#
+# The run makes the key on GitHub's computer and packs it into a locked .7z file,
+# locked with that same password. Nobody can open the file without the password,
+# and nothing secret is printed in the log. The file is kept for one day only.
+#
+# Afterwards: download "anteater-signing-key", open it with 7-Zip using your password,
+# keep anteater-release.jks safe (USB stick + one more place), paste the text in
+# anteater-keystore-b64.txt into a new secret ANTEATER_KEYSTORE_B64, then delete the run.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - make-signing-key
+
+permissions:
+  contents: read
+
+jobs:
+  make-key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Check the password secret, and that no key exists yet
+        env:
+          PW: ${{ secrets.ANTEATER_KEYSTORE_PASSWORD }}
+          EXISTING: ${{ secrets.ANTEATER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$EXISTING" ]; then
+            echo "::error::A signing key is already saved in ANTEATER_KEYSTORE_B64. Making a second one would break updates, so nothing was made."
+            exit 1
+          fi
+          if [ -z "$PW" ]; then
+            echo "::error::Add the secret ANTEATER_KEYSTORE_PASSWORD first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [ "${#PW}" -lt 12 ]; then
+            echo "::error::ANTEATER_KEYSTORE_PASSWORD is shorter than 12 characters. Choose a longer one and save it again."
+            exit 1
+          fi
+
+      - name: Make the key and lock it
+        env:
+          PW: ${{ secrets.ANTEATER_KEYSTORE_PASSWORD }}
+        run: |
+          set +x
+          umask 077
+          D="$RUNNER_TEMP/key"
+          mkdir -p "$D"
+          keytool -genkeypair -noprompt \
+            -keystore "$D/anteater-release.jks" -storetype PKCS12 \
+            -alias anteater -keyalg RSA -keysize 4096 -validity 10000 \
+            -dname "CN=Anteater, O=ATLAS CAPITAL LLC, L=Mombasa, C=KE" \
+            -storepass:env PW -keypass:env PW > /dev/null
+          base64 -w0 "$D/anteater-release.jks" > "$D/anteater-keystore-b64.txt"
+          printf '%s\n' \
+            "Anteater signing key, made $(date -u +%Y-%m-%d)." \
+            "Alias: anteater. The password is the one you saved as ANTEATER_KEYSTORE_PASSWORD." \
+            "1. Keep anteater-release.jks safe: a USB stick and one more place. If it is lost, everyone must uninstall to update." \
+            "2. In GitHub: Settings > Secrets and variables > Actions > New repository secret." \
+            "   Name: ANTEATER_KEYSTORE_B64   Value: everything in anteater-keystore-b64.txt (one long line)." \
+            "3. Delete this workflow run so the locked file is gone from GitHub." \
+            "Never send this file or the password to anyone." > "$D/READ-ME.txt"
+          mkdir -p "$RUNNER_TEMP/out"
+          ( cd "$D" && 7z a -t7z -mhe=on -p"$PW" "$RUNNER_TEMP/out/anteater-signing-key.7z" anteater-release.jks anteater-keystore-b64.txt READ-ME.txt > /dev/null )
+          rm -rf "$D"
+          echo "Key made and locked with your password."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anteater-signing-key
+          path: ${{ runner.temp }}/out/anteater-signing-key.7z
+          retention-days: 1
+          if-no-files-found: error

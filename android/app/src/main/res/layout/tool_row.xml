@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="8dp" android:minHeight="60dp"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/tile" android:padding="14dp"
+    android:clickable="true" android:focusable="true">
+    <TextView android:id="@+id/t_title" style="@style/TileTitle" />
+    <TextView android:id="@+id/t_sub" style="@style/TileSub" />
+</LinearLayout>

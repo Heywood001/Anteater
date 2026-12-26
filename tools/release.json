@@ -1,0 +1,14 @@
+{
+  "tag": "v0.2.1",
+  "date": "2026-12-16",
+  "assets": {
+    "anteater-arm64.apk": {
+      "size": 57708873,
+      "sha256": "7ca1d49715c7d81d65f82d8aeef288484730c35455ca94e00557325befb84bba"
+    },
+    "anteater-armv7.apk": {
+      "size": 51038073,
+      "sha256": "0c02054873a400faaabdf6cd40794c2a511396b7290304fd61850a1fffe2d45e"
+    }
+  }
+}

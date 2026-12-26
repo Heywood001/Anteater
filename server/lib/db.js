@@ -30,10 +30,26 @@ export const updatePayment = (reference, fields) =>
     body: JSON.stringify(fields),
   });
 
+// Only plain ids reach the database filters. Commas, brackets and quotes could otherwise change
+// the filter itself (for example to match everyone's payments and hand out a free pass).
+export const DEVICE_RE = /^[A-Za-z0-9_-]{4,64}$/;
+export const ACCOUNT_RE = /^[A-Za-z0-9_.@+-]{3,100}$/;
+
 /** Payments for this device, or for this signed-in account, newest first. */
 export function paymentsFor(device, account) {
-  const who = account
-    ? `or=(device.eq.${encodeURIComponent(device)},account.eq.${encodeURIComponent(account)})`
+  if (!DEVICE_RE.test(device)) return Promise.resolve([]);
+  const acct = account && ACCOUNT_RE.test(account) ? account : null;
+  const who = acct
+    ? `or=(device.eq."${encodeURIComponent(device)}",account.eq."${encodeURIComponent(acct)}")`
     : `device=eq.${encodeURIComponent(device)}`;
   return rest(`payments?${who}&order=created_at.desc&limit=20`);
+}
+
+/** How many payment prompts this device started since the given time. */
+export async function promptsSince(device, sinceIso) {
+  if (!DEVICE_RE.test(device)) return 0;
+  const rows = await rest(
+    `payments?device=eq.${encodeURIComponent(device)}&created_at=gte.${encodeURIComponent(sinceIso)}&select=reference`
+  );
+  return rows.length;
 }
