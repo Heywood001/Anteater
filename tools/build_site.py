@@ -20,6 +20,9 @@ TORRENT_ON = False
 
 # The payments server (Vercel project anteater-pay). The day pass is paid on pay.html.
 PAY_API = "https://anteater-pay.vercel.app"
+# Dec 26, Heywood: "For now, let's make Anteater free." With this off, the pages say Anteater is free
+# and nothing links to the pay page. Turn it on together with PlanConfig.PAYMENTS_ON in the app.
+PAYMENTS_ON = False
 
 REL = "https://github.com/Heywood001/Anteater/releases"
 APK = REL + "/latest/download/anteater-arm64.apk"
@@ -29,7 +32,8 @@ PAGES = [  # file, nav label, title, description
     ("about.html", "About", "About us", "Who makes Anteater and why."),
     ("features.html", "Features", "Features", "What the Anteater app and website can do."),
     ("install.html", "Install", "How to install", "Install the Anteater Android app in four steps."),
-    ("pricing.html", "Pricing", "Pricing", "Five free downloads, then KES 20 for a day of unlimited downloads."),
+    ("pricing.html", "Pricing", "Pricing", "Five free downloads, then KES 20 for a day of unlimited downloads."
+     if PAYMENTS_ON else "Anteater is free: no download limit, no ads."),
     ("terms.html", "Terms", "Terms of use", "Terms for using the Anteater app and website."),
     ("privacy.html", "Privacy", "Privacy", "How the Anteater app and website handle your data."),
 ]
@@ -129,6 +133,16 @@ def page(file, title, desc, body):
         '<script src="assets/site.js" defer></script>\n</body>\n</html>\n'
     (SITE / file).write_text(html)
 
+PRICE_LINE = ('<p class="price-line"><b>5 downloads free.</b> Then <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>'
+              if PAYMENTS_ON else '<p class="price-line"><b>Free.</b> No download limit and no ads. <a href="pricing.html">Why it\'s free</a></p>')
+PRICE_TILE = "5 free, then KES 20 a day." if PAYMENTS_ON else "Free, with no limit."
+PRICING_FREE = """<h1>Pricing</h1>
+<p class="lede">Anteater is free. Download as much as you like, with no ads and no sign-in.</p>
+<div class="plans">
+  <div class="plan best"><h2 style="margin-top:0">Free</h2><div class="amt">KES 0</div><ul><li>Unlimited downloads in the app</li><li>MP4 and MP3, in the quality you pick</li><li>Many links at once</li><li>No ads, no sign-in</li></ul></div>
+</div>
+<p>If Anteater saves you time, you can buy Heywood a soda from the app. It's never needed, and every download stays free.</p>"""
+
 PAY_BODY = f"""<h1>Day pass</h1>
 <p class="lede">KES 20 with M-Pesa gets this phone unlimited Anteater downloads for 24 hours.</p>
 <div class="plan best paybox" id="paybox" data-api="{PAY_API}">
@@ -211,7 +225,7 @@ HOME = f"""<main id="main" class="page">
       </div>
       <div class="apk-facts">{{APK_FACTS}}</div>
       <p class="version">Check a download: the SHA-256 of the file on your phone should match the one shown. <a href="install.html#check">How</a></p>
-      <p class="price-line"><b>5 downloads free.</b> Then <b>KES 20</b> by M-Pesa gets you unlimited downloads for a whole day. <a href="pricing.html">How it works</a></p>
+      {PRICE_LINE}
     </div>
   </section>
 
@@ -223,7 +237,7 @@ HOME = f"""<main id="main" class="page">
         <a class="tile" href="about.html"><i>→</i><b>About us</b><span>Who makes Anteater, and why.</span></a>
         <a class="tile" href="features.html"><i>→</i><b>Features</b><span>What the app and the web tools do.</span></a>
         <a class="tile" href="install.html"><i>→</i><b>How to install</b><span>Four steps to get the app on your phone.</span></a>
-        <a class="tile" href="pricing.html"><i>→</i><b>Pricing</b><span>5 free, then KES 20 a day.</span></a>
+        <a class="tile" href="pricing.html"><i>→</i><b>Pricing</b><span>{PRICE_TILE}</span></a>
         <a class="tile" href="terms.html"><i>→</i><b>Terms</b><span>Fair use, and how takedowns work.</span></a>
         <a class="tile" href="privacy.html"><i>→</i><b>Privacy</b><span>Your links stay on your device.</span></a>
       </div>
@@ -316,7 +330,7 @@ def build():
 <p>Every app file has a fingerprint called a SHA-256. The home page shows it next to the download button. On Android, apps like Hash Droid can show the fingerprint of the file you downloaded; on a computer, run <code>certutil -hashfile anteater-arm64.apk SHA256</code> (Windows) or <code>shasum -a 256 anteater-arm64.apk</code> (Mac). If the two match, the file is exactly the one we released.</p>
 <p class="note">Won't install? Try the <a href="{APK_OLD}">version for older phones</a>. Only download Anteater from this website or our <a href="{REL}" rel="noopener">GitHub releases page</a>, so you know it's the real one.</p>""")
 
-    page("pricing.html", "Pricing", PAGES[3][3], """<h1>Pricing</h1>
+    page("pricing.html", "Pricing", PAGES[3][3], PRICING_FREE if not PAYMENTS_ON else """<h1>Pricing</h1>
 <p class="lede">Try Anteater free. When you need more, a day of unlimited downloads costs less than a soda.</p>
 <div class="plans">
   <div class="plan"><h2 style="margin-top:0">Free</h2><div class="amt">KES 0</div><ul><li>Your first 5 downloads in the app</li><li>MP4 and MP3</li><li>No sign-in needed</li></ul></div>

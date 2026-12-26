@@ -1,5 +1,5 @@
 {
-  "_help": "Banners on the Anteater app's home screen. Edit, commit to main, and phones pick it up within 6 hours. Times are milliseconds since 1970 (UTC). type: info, update, promo or warning. link (optional) must be https on the Anteater site, github.com or facebook.com.",
+  "_help": "Banners on the Anteater app's home screen. Edit, commit to main, and phones pick it up within 6 hours. Times are milliseconds since 1970 (UTC). type: info, update, promo or warning. link (optional) must be https on the Anteater site, github.com or facebook.com. tip: where \"Buy Heywood a soda\" sends people. mpesa is an M-Pesa number like 07XXXXXXXX (till false) or a Buy Goods till number (till true); paypal is an email. Leave them empty to hide the soda banner.",
   "announcements": [
     {
       "id": "xmas-2026",
@@ -8,5 +8,10 @@
       "starts": 1796072400000,
       "ends": 1798923600000
     }
-  ]
+  ],
+  "tip": {
+    "mpesa": "0727998362",
+    "till": false,
+    "paypal": ""
+  }
 }

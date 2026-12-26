@@ -84,6 +84,33 @@ object Announcements {
         pick(remote + builtIn.filter { b -> remote.none { it.id == b.id } }, dismissed, now)
     }
 
+    /** Where soda tips go, from the "tip" part of announcements.json. Junk values are ignored. */
+    data class TipTarget(val mpesa: String, val isTill: Boolean, val paypal: String) {
+        val any get() = mpesa.isNotBlank() || paypal.isNotBlank()
+    }
+
+    private val phoneRe = Regex("""^0[17]\d{8}$""")
+    private val tillRe = Regex("""^\d{5,7}$""")
+    private val emailRe = Regex("""^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}$""")
+
+    fun parseTip(json: String?): TipTarget? = try {
+        val o = JSONObject(json?.trim().orEmpty()).optJSONObject("tip")
+        if (o == null) null else {
+            val till = o.optBoolean("till", false)
+            val raw = o.optString("mpesa").replace(" ", "")
+            val mpesa = if ((till && tillRe.matches(raw)) || (!till && phoneRe.matches(raw))) raw else ""
+            val paypal = o.optString("paypal").trim().takeIf { emailRe.matches(it) }.orEmpty()
+            TipTarget(mpesa, till, paypal)
+        }
+    } catch (_: Exception) { null }
+
+    /** The tip target from the last copy of announcements.json, else TipConfig. */
+    fun tip(ctx: Context): TipTarget {
+        val cached = ctx.getSharedPreferences("anteater_announcements", Context.MODE_PRIVATE).getString("cached", null)
+        return parseTip(cached)?.takeIf { it.any }
+            ?: TipTarget(TipConfig.MPESA_NUMBER, TipConfig.MPESA_IS_TILL, TipConfig.PAYPAL_EMAIL)
+    }
+
     fun dismiss(ctx: Context, id: String) {
         val prefs = ctx.getSharedPreferences("anteater_announcements", Context.MODE_PRIVATE)
         val set = prefs.getStringSet("dismissed", emptySet()).orEmpty() + id

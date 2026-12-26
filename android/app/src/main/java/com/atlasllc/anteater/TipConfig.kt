@@ -1,9 +1,10 @@
 package com.atlasllc.anteater
 
 /**
- * Where tips ("buy Heywood a soda") go. Change these and rebuild.
- * Leave a value empty ("") to hide that way of tipping.
- * Heywood chose M-Pesa Send Money on Dec 14, 2026.
+ * Where tips ("buy Heywood a soda") go, if announcements.json on GitHub doesn't say.
+ * The usual place to set it is the "tip" part of announcements.json, which phones read without
+ * an app update. Leave a value empty ("") to hide that way of tipping; with nothing set anywhere,
+ * the soda banner stays hidden. Dec 26: Heywood chose his M-Pesa number, 0727998362 (Send Money).
  */
 object TipConfig {
     const val MPESA_NUMBER = "0727998362"   // M-Pesa Send Money number or till number
