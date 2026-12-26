@@ -29,7 +29,7 @@ class Plan(private val ctx: Context) {
     val hasPass: Boolean get() = System.currentTimeMillis() < passUntil
     val account: String? get() = prefs.getString("account", null)
     val signedIn: Boolean get() = account != null
-    val paymentsOpen: Boolean get() = PlanConfig.BACKEND_URL.isNotBlank()
+    val paymentsOpen: Boolean get() = PlanConfig.PAYMENTS_ON && PlanConfig.BACKEND_URL.isNotBlank()
 
     /**
      * True once the payments server says it can really take M-Pesa (live Paystack key and
@@ -66,6 +66,7 @@ class Plan(private val ctx: Context) {
             val mins = (passUntil - System.currentTimeMillis()) / 60000
             "Day pass · ${mins / 60}h ${mins % 60}m left"
         }
+        !PlanConfig.PAYMENTS_ON -> "Free · no limits"
         !paymentsReady -> "Free for now"
         freeLeft > 0 -> "$freeLeft of ${PlanConfig.FREE_DOWNLOADS} free left"
         else -> "Day pass · KES ${PlanConfig.DAY_PASS_KES}"
@@ -76,6 +77,7 @@ class Plan(private val ctx: Context) {
             val mins = (passUntil - System.currentTimeMillis()) / 60000
             "Day pass on: unlimited downloads for ${mins / 60}h ${mins % 60}m more."
         }
+        !PlanConfig.PAYMENTS_ON -> "Anteater is free: no download limit and no ads."
         !paymentsReady -> "Free downloads for everyone while M-Pesa payments are set up."
         freeLeft > 0 -> "$freeLeft free download${if (freeLeft == 1) "" else "s"} left."
         else -> "Free downloads used. A day of unlimited downloads is KES ${PlanConfig.DAY_PASS_KES}."

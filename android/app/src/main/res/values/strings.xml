@@ -9,8 +9,9 @@
     <string name="format_audio">Audio (MP3)</string>
     <string name="footer">Anteater is a product of ATLAS CAPITAL LLC</string>
     <string name="soda_button">Buy Heywood a soda</string>
+    <string name="soda_pill">🥤 Free · buy Heywood a soda</string>
     <string name="tip_title">Anteater is free</string>
-    <string name="tip_body">Heywood built Anteater with no ads. If it saved you some time, remember to buy Heywood a soda.</string>
+    <string name="tip_body">Anteater is free, with no ads and no download limit. If it saved you some time, buy Heywood a soda.</string>
     <string name="tip_mpesa_send">Send Heywood a soda on M-Pesa (Send Money)</string>
     <string name="tip_mpesa_till">Send Heywood a soda on M-Pesa (Buy Goods till)</string>
     <string name="tip_paypal_label">PayPal</string>

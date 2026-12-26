@@ -215,7 +215,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.paste).onTap { pasteFromClipboard() }
         linkClear.onTap { link.text.clear(); link.requestFocus() }
         go.onTap { feed() }
-        planPill.onTap { if (!plan.hasPass && plan.paymentsReady) showPassDialog() else status(plan.summary()) }
+        planPill.onTap {
+            when {
+                !PlanConfig.PAYMENTS_ON && Announcements.tip(this).any -> showTipDialog()
+                !plan.hasPass && plan.paymentsReady -> showPassDialog()
+                else -> status(plan.summary())
+            }
+        }
         link.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO) { feed(); true } else false
         }
@@ -402,7 +408,7 @@ class MainActivity : AppCompatActivity() {
             engineReady = true
             onLinkChanged()
             try { plan.refreshReady() } catch (_: Exception) { }
-            planPill.text = plan.pill()
+            refreshPill()
             if (DownloadStore.items.value.none { it.active }) status("")
             if (link.text.isNotBlank() && intent?.action == Intent.ACTION_SEND) feed()
             // Sites change often, so keep yt-dlp fresh, once a day, when nothing is downloading.
@@ -473,7 +479,7 @@ class MainActivity : AppCompatActivity() {
                     renderLibrary(items)
                     val doneCount = items.count { it.status == DlStatus.DONE }
                     if (lastDone >= 0 && doneCount > lastDone) {
-                        planPill.text = plan.pill()
+                        refreshPill()
                         val newest = items.filter { it.status == DlStatus.DONE }.maxByOrNull { it.finishedAt }
                         status("Saved: ${newest?.savedName ?: ""}")
                         maybeShowTip()
@@ -720,10 +726,14 @@ class MainActivity : AppCompatActivity() {
         tile("Check a link", "See a link's title, length, qualities and sizes before downloading.") { checkLinkDialog() }
         tile("Update the downloader", "Fetch the newest yt-dlp so sites that changed work again.") { updateEngine() }
         tile(getString(R.string.share_app), "Send Anteater to a friend on WhatsApp or anywhere.") { shareApp() }
-        tile(getString(R.string.soda_button), "Anteater has no ads. A soda keeps it going.") { showTipDialog() }
-        section("Premium on the website")
-        tile(getString(R.string.tile_pass) + " · KES 20", if (plan.hasPass) plan.summary() else getString(R.string.tile_pass_sub)) {
-            if (plan.hasPass) status(plan.summary()) else openPay()
+        if (Announcements.tip(this).any) {
+            tile(getString(R.string.soda_button), "Anteater is free and has no ads. A soda keeps it going.") { showTipDialog() }
+        }
+        section(if (PlanConfig.PAYMENTS_ON) "Premium on the website" else "On the website")
+        if (PlanConfig.PAYMENTS_ON) {
+            tile(getString(R.string.tile_pass) + " · KES 20", if (plan.hasPass) plan.summary() else getString(R.string.tile_pass_sub)) {
+                if (plan.hasPass) status(plan.summary()) else openPay()
+            }
         }
         tile(getString(R.string.tile_idm), getString(R.string.tile_idm_sub)) { Site.open(this, "#dlbar", plan) }
         tile(getString(R.string.tile_pc), getString(R.string.tile_pc_sub)) { Site.open(this, "", plan) }
@@ -886,6 +896,8 @@ class MainActivity : AppCompatActivity() {
         val close = findViewById<View>(R.id.announce_close)
         lifecycleScope.launch {
             val prefs = getSharedPreferences("anteater_announcements", MODE_PRIVATE)
+            val a = Announcements.current(applicationContext) // also refreshes where soda tips go
+            refreshPill()
             val newer = Updates.newerVersion(applicationContext)
             if (newer != null && prefs.getString("update_dismissed", null) != newer) {
                 bar.setBackgroundResource(R.drawable.announce_info)
@@ -895,7 +907,6 @@ class MainActivity : AppCompatActivity() {
                 close.setOnClickListener { prefs.edit().putString("update_dismissed", newer).apply(); bar.visibility = View.GONE }
                 return@launch
             }
-            val a = Announcements.current(applicationContext)
             if (a == null) { bar.visibility = View.GONE; return@launch }
             bar.setBackgroundResource(when (a.type) { "promo" -> R.drawable.announce_promo; "warning" -> R.drawable.announce_warning; else -> R.drawable.announce_info })
             text.text = a.text
@@ -953,7 +964,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        planPill.text = plan.pill()
+        refreshPill()
         if (plan.paymentsOpen) lifecycleScope.launch {
             try {
                 plan.refreshReady()
@@ -964,7 +975,7 @@ class MainActivity : AppCompatActivity() {
                     status(getString(R.string.pass_done) + "\n" + plan.summary())
                 } else if (!now && waitingForPayment) status(getString(R.string.pass_web_wait))
             } catch (_: Exception) { }
-            planPill.text = plan.pill()
+            refreshPill()
         }
     }
 
@@ -973,7 +984,13 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share_app)))
     }
 
+    /** While Anteater is free, the pill under the feed bar is the soda banner (once a tip target is set). */
+    private fun refreshPill() {
+        planPill.text = if (!PlanConfig.PAYMENTS_ON && Announcements.tip(this).any) getString(R.string.soda_pill) else plan.pill()
+    }
+
     private fun maybeShowTip() {
+        if (!Announcements.tip(this).any) return
         val prefs = getSharedPreferences("anteater", MODE_PRIVATE)
         val count = prefs.getInt("downloads", 0) + 1
         prefs.edit().putInt("downloads", count).apply()
@@ -986,19 +1003,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTipDialog() {
+        val tip = Announcements.tip(this)
+        if (!tip.any) return
         val view = layoutInflater.inflate(R.layout.dialog_tip, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         val mpesaBox = view.findViewById<View>(R.id.tip_mpesa)
-        if (TipConfig.MPESA_NUMBER.isBlank()) mpesaBox.visibility = View.GONE else {
-            view.findViewById<TextView>(R.id.tip_mpesa_label).setText(if (TipConfig.MPESA_IS_TILL) R.string.tip_mpesa_till else R.string.tip_mpesa_send)
-            view.findViewById<TextView>(R.id.tip_mpesa_value).text = TipConfig.MPESA_NUMBER
-            view.findViewById<Button>(R.id.tip_mpesa_copy).setOnClickListener { copyText("M-Pesa", TipConfig.MPESA_NUMBER) }
+        if (tip.mpesa.isBlank()) mpesaBox.visibility = View.GONE else {
+            view.findViewById<TextView>(R.id.tip_mpesa_label).setText(if (tip.isTill) R.string.tip_mpesa_till else R.string.tip_mpesa_send)
+            view.findViewById<TextView>(R.id.tip_mpesa_value).text = tip.mpesa
+            view.findViewById<Button>(R.id.tip_mpesa_copy).setOnClickListener { copyText("M-Pesa", tip.mpesa) }
         }
         val paypalBox = view.findViewById<View>(R.id.tip_paypal)
-        if (TipConfig.PAYPAL_EMAIL.isBlank()) paypalBox.visibility = View.GONE else {
-            view.findViewById<TextView>(R.id.tip_paypal_value).text = TipConfig.PAYPAL_EMAIL
-            view.findViewById<Button>(R.id.tip_paypal_copy).setOnClickListener { copyText("PayPal", TipConfig.PAYPAL_EMAIL) }
+        if (tip.paypal.isBlank()) paypalBox.visibility = View.GONE else {
+            view.findViewById<TextView>(R.id.tip_paypal_value).text = tip.paypal
+            view.findViewById<Button>(R.id.tip_paypal_copy).setOnClickListener { copyText("PayPal", tip.paypal) }
         }
         view.findViewById<Button>(R.id.tip_close).setOnClickListener { dialog.dismiss() }
         dialog.show()
