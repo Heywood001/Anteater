@@ -28,6 +28,7 @@ class TipTest {
 
     @Test fun paymentsAreOff() {
         assertFalse(PlanConfig.PAYMENTS_ON)
-        assertEquals("", TipConfig.MPESA_NUMBER)
+        assertEquals("0727998362", TipConfig.MPESA_NUMBER)
+        assertFalse(TipConfig.MPESA_IS_TILL)
     }
 }
