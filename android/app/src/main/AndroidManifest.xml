@@ -49,6 +49,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Terms and conditions, opened from the line above the dock. -->
+        <activity android:name=".TermsActivity" android:exported="false" />
+
         <!-- Keeps downloads going in the background, with a progress notification. -->
         <service
             android:name=".DownloadService"

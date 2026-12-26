@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating dock: dark glass with a green-to-purple edge and a soft inner shine. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#992BFF6A" android:centerColor="#668A2BE2" android:endColor="#99F3D77F" android:angle="0" />
+            <corners android:radius="30dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#F2140E1E" android:endColor="#F20A0A0F" android:angle="90" />
+            <corners android:radius="29dp" />
+        </shape>
+    </item>
+    <item android:left="18dp" android:top="1dp" android:right="18dp" android:bottom="40dp">
+        <shape android:shape="rectangle">
+            <gradient android:startColor="#00FFFFFF" android:centerColor="#22FFFFFF" android:endColor="#00FFFFFF" android:angle="0" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+</layer-list>
