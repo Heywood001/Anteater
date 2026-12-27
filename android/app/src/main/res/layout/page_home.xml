@@ -132,15 +132,5 @@
 
         <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
-        <TextView
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/footer" android:textSize="11sp" android:fontFamily="monospace"
-            android:textColor="@color/matrix_green_dim" android:gravity="center" />
-        <TextView
-            android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/rights_note" android:textSize="11sp"
-            android:textColor="@color/text_muted" android:gravity="center" />
     </LinearLayout>
 </ScrollView>

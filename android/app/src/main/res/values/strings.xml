@@ -8,10 +8,10 @@
     <string name="format_video">Video (MP4)</string>
     <string name="format_audio">Audio (MP3)</string>
     <string name="footer">Anteater is a product of ATLAS CAPITAL LLC</string>
-    <string name="soda_button">Buy Heywood a soda</string>
-    <string name="soda_pill">🥤 Free · buy Heywood a soda</string>
-    <string name="tip_title">Anteater is free</string>
-    <string name="tip_body">Anteater is free, with no ads and no download limit. If it saved you some time, buy Heywood a soda.</string>
+    <string name="soda_button">Buy Heywood a soda · KES 100</string>
+    <string name="soda_pill">🥤 Support Heywood · KES 100 soda</string>
+    <string name="tip_title">Support Heywood</string>
+    <string name="tip_body">Anteater is free, with no ads and no download limit. If it saves you time, buy Heywood a soda: KES 100 on M-Pesa keeps Anteater going.</string>
     <string name="tip_mpesa_send">Send Heywood a soda on M-Pesa (Send Money)</string>
     <string name="tip_mpesa_till">Send Heywood a soda on M-Pesa (Buy Goods till)</string>
     <string name="tip_paypal_label">PayPal</string>
@@ -108,4 +108,11 @@
     </string-array>
     <string name="xmas_greeting">🎄 <b><font color="#F3D77F">Merry Christmas and a happy New Year</font></b> from Anteater</string>
     <string name="xmas_close">Close Christmas greeting</string>
+    <string name="top_home">Home</string>
+    <string name="top_how">How to download</string>
+    <string name="top_desktop">Desktop version</string>
+    <string name="legal_line">Anteater is a product of ATLAS LLC. By using this app you agree to our %1$s.</string>
+    <string name="legal_terms">terms and conditions</string>
+    <string name="terms_signoff">Anteater | Made for You, Inspired by Nature\n© ATLAS CAPITAL 2027</string>
+    <string name="how_title">How to download</string>
 </resources>

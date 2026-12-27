@@ -40,6 +40,15 @@ class MatrixRainView @JvmOverloads constructor(
 
     fun setFast(value: Boolean) { fast = value }
 
+    /**
+     * Colours of the rain. CALM is green with a few purple streams. LINK is what a pasted link
+     * turns it into: purple rain with gold sparks, so the screen reacts the moment it smells a link.
+     * The old trail fades out by itself, so the change blends over about a second.
+     */
+    enum class Mood { CALM, LINK }
+    private var mood = Mood.CALM
+    fun setMood(value: Mood) { if (value != mood) { mood = value; invalidate() } }
+
     /** "full", "calm" or "off", from Settings. */
     fun setMotion(value: String) {
         motion = value
@@ -78,7 +87,11 @@ class MatrixRainView @JvmOverloads constructor(
             for (i in drops.indices) {
                 val y = drops[i] * textSize
                 if (y > 0) {
-                    textPaint.color = when {
+                    textPaint.color = if (mood == Mood.LINK) when {
+                        Random.nextInt(10) == 0 -> Color.rgb(255, 236, 170)
+                        purple[i] -> Color.rgb(243, 215, 127)
+                        else -> Color.rgb(160, 80, 255)
+                    } else when {
                         Random.nextInt(12) == 0 -> Color.rgb(210, 255, 225)
                         purple[i] -> Color.rgb(138, 43, 226)
                         else -> Color.rgb(43, 255, 106)

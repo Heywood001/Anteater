@@ -22,6 +22,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
@@ -122,6 +123,8 @@ class MainActivity : AppCompatActivity() {
         setUpTools()
         setUpSettings()
         findViewById<View>(R.id.open_settings).onTap { showTab("settings") }
+        setUpTopBar()
+        setUpLegalLine()
 
         showTab(savedInstanceState?.getString("tab") ?: intent?.getStringExtra(DownloadService.EXTRA_TAB) ?: "home")
         readSharedLink(intent)
@@ -181,11 +184,82 @@ class MainActivity : AppCompatActivity() {
         pageViews = listOf(R.id.page_home, R.id.page_downloads, R.id.page_library, R.id.page_tools, R.id.page_settings).map { findViewById(it) }
     }
 
+    /** Home, How to download and Desktop version, right under the name. */
+    private fun setUpTopBar() {
+        findViewById<View>(R.id.top_home).onTap {
+            showTab("home")
+            (findViewById<View>(R.id.page_home) as? ScrollView)?.smoothScrollTo(0, 0)
+        }
+        findViewById<View>(R.id.top_how).onTap { showHowTo() }
+        findViewById<View>(R.id.top_desktop).onTap { Site.open(this, "", plan) }
+    }
+
+    /** "Anteater is a product of ATLAS LLC. By using this app you agree to our terms and conditions." */
+    private fun setUpLegalLine() {
+        val tv = findViewById<TextView>(R.id.legal_line)
+        val terms = getString(R.string.legal_terms)
+        val full = getString(R.string.legal_line, terms)
+        val start = full.indexOf(terms)
+        val span = android.text.SpannableString(full)
+        span.setSpan(object : android.text.style.ClickableSpan() {
+            override fun onClick(widget: View) = openTerms()
+            override fun updateDrawState(ds: android.text.TextPaint) {
+                ds.color = color(R.color.matrix_green); ds.isUnderlineText = true
+            }
+        }, start, start + terms.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tv.text = span
+        tv.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        tv.highlightColor = android.graphics.Color.TRANSPARENT
+    }
+
+    private fun openTerms() = startActivity(Intent(this, TermsActivity::class.java))
+
+    /** Four steps, shown in the app so they work offline. */
+    private fun showHowTo() {
+        val steps = listOf(
+            "1. Copy a link" to "In YouTube, TikTok, Instagram, Facebook or another app, tap Share, then Copy link. Or tap Share and pick Anteater straight away.",
+            "2. Paste it here" to "Tap Paste on Home. The rain turns purple and gold when Anteater spots a link.",
+            "3. Pick MP4 or MP3" to "Choose video or music, and the quality you want. Best is already picked.",
+            "4. Feed it" to "Tap Feed it. Your file is saved in Downloads/Anteater, and you'll find it in Library too.",
+        )
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(8))
+        }
+        steps.forEach { (h, b) ->
+            col.addView(TextView(this).apply {
+                text = h; textSize = 16f; setTextColor(color(R.color.matrix_green))
+                typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                setPadding(0, dp(10), 0, dp(2))
+            })
+            col.addView(TextView(this).apply {
+                text = b; textSize = 14f; setTextColor(color(R.color.text_soft)); setLineSpacing(dp(2).toFloat(), 1f)
+            })
+        }
+        col.addView(TextView(this).apply {
+            text = "Only download what you have the right to save."
+            textSize = 12f; setTextColor(color(R.color.text_muted)); setPadding(0, dp(16), 0, 0)
+        })
+        AlertDialog.Builder(this)
+            .setTitle(R.string.how_title)
+            .setView(col)
+            .setPositiveButton("Got it", null)
+            .setNeutralButton("Terms") { _, _ -> openTerms() }
+            .show()
+    }
+
     private fun showTab(name: String) {
         tab = if (name in tabs) name else "home"
         val i = tabs.indexOf(tab)
         pageViews.forEachIndexed { j, v -> v.visibility = if (j == i) View.VISIBLE else View.GONE }
-        navItems.forEachIndexed { j, v -> v.isSelected = j == i }
+        navItems.forEachIndexed { j, v ->
+            val on = j == i
+            v.isSelected = on
+            // The active item lifts a little; motion "off" keeps it still.
+            val target = if (on && settings.motion != "off") 1.08f else 1f
+            v.animate().scaleX(target).scaleY(target).setDuration(180).start()
+        }
+        findViewById<View>(R.id.top_home)?.isSelected = tab == "home"
         hideKeyboard()
         if (tab == "library") pruneMissing()
     }
@@ -270,7 +344,7 @@ class MainActivity : AppCompatActivity() {
                 linkInfo.setTextColor(color(R.color.text_muted))
                 if (sniffedUrl == check.url && sniffed != null) return
                 linkInfo.text = check.site ?: "Link spotted"
-                if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) rings.setMode(RingsView.Mode.DETECTED)
+                if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) setRingsMode(RingsView.Mode.DETECTED)
                 if (settings.sniff) sniffJob = lifecycleScope.launch {
                     delay(600) // wait until the person stops typing
                     linkInfo.text = "Sniffing…"
@@ -293,8 +367,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Rings and rain move together: a pasted link turns the rain purple and gold. */
+    private fun setRingsMode(mode: RingsView.Mode, percent: Float = -1f) {
+        rings.setMode(mode, percent)
+        rain.setMood(if (mode == RingsView.Mode.DETECTED) MatrixRainView.Mood.LINK else MatrixRainView.Mood.CALM)
+    }
+
     private fun setRingsIdle() {
-        if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) rings.setMode(RingsView.Mode.IDLE)
+        if (!DownloadStore.items.value.any { it.status == DlStatus.RUNNING }) setRingsMode(RingsView.Mode.IDLE)
     }
 
     private fun defaultChoices() = listOf(0, 1080, 720, 480, 360).map { QualityChoice(it, if (it == 0) "Best" else "${it}p", 0) }
@@ -469,7 +549,7 @@ class MainActivity : AppCompatActivity() {
                         pStop.setOnClickListener { it.bounce(); confirmCancel(focus) }
                         val downloading = running.isNotEmpty()
                         rain.setFast(downloading)
-                        if (downloading) rings.setMode(RingsView.Mode.DOWNLOADING, focus.percent) else onLinkChangedRingsOnly()
+                        if (downloading) setRingsMode(RingsView.Mode.DOWNLOADING, focus.percent) else onLinkChangedRingsOnly()
                     }
                     // Lists
                     dlAdapter.submitList(downloadsOrder(items))
@@ -497,7 +577,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onLinkChangedRingsOnly() {
         val ok = Links.check(link.text.toString()) is Links.Check.Ok
-        rings.setMode(if (ok) RingsView.Mode.DETECTED else RingsView.Mode.IDLE)
+        setRingsMode(if (ok) RingsView.Mode.DETECTED else RingsView.Mode.IDLE)
     }
 
     private fun statsLine(it: DownloadItem): String {
@@ -727,7 +807,7 @@ class MainActivity : AppCompatActivity() {
         tile("Update the downloader", "Fetch the newest yt-dlp so sites that changed work again.") { updateEngine() }
         tile(getString(R.string.share_app), "Send Anteater to a friend on WhatsApp or anywhere.") { shareApp() }
         if (Announcements.tip(this).any) {
-            tile(getString(R.string.soda_button), "Anteater is free and has no ads. A soda keeps it going.") { showTipDialog() }
+            tile(getString(R.string.soda_button), "Support Heywood: Anteater is free and has no ads.") { showTipDialog() }
         }
         section(if (PlanConfig.PAYMENTS_ON) "Premium on the website" else "On the website")
         if (PlanConfig.PAYMENTS_ON) {
@@ -862,7 +942,7 @@ class MainActivity : AppCompatActivity() {
             DownloadStore.clearFinished(); toast("Cleared")
         }
         label("About")
-        button("Terms of use", "Only download what you have the right to save.") { Site.open(this, "terms.html") }
+        button("Terms and conditions", "Only download what you have the right to save.") { openTerms() }
         button("Privacy", "Your links stay on your phone.") { Site.open(this, "privacy.html") }
         button("Contact and takedowns", "Reach Heywood at ATLAS.") { Site.open(this, "terms.html#contact") }
         box.addView(TextView(this).apply {

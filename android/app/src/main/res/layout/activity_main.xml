@@ -37,6 +37,17 @@
                 android:contentDescription="@string/nav_settings" />
         </LinearLayout>
 
+        <!-- Top bar under the name: Home, How to download, Desktop Version (opens the website) -->
+        <LinearLayout
+            android:id="@+id/topbar"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginBottom="6dp"
+            android:orientation="horizontal" android:gravity="center">
+            <TextView android:id="@+id/top_home" style="@style/TopItem" android:text="@string/top_home" />
+            <TextView android:id="@+id/top_how" style="@style/TopItem" android:layout_marginStart="8dp" android:text="@string/top_how" />
+            <TextView android:id="@+id/top_desktop" style="@style/TopItem" android:layout_marginStart="8dp" android:text="@string/top_desktop" />
+        </LinearLayout>
+
         <!-- Announcement banner (remote or built in), dismissible -->
         <LinearLayout
             android:id="@+id/announce"
@@ -68,12 +79,22 @@
             <include android:id="@+id/page_settings" layout="@layout/page_settings" android:visibility="gone" />
         </FrameLayout>
 
-        <!-- Bottom navigation -->
+        <!-- Who makes Anteater, and the terms (tap opens the terms page) -->
+        <TextView
+            android:id="@+id/legal_line"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginStart="20dp" android:layout_marginEnd="20dp"
+            android:paddingTop="6dp" android:paddingBottom="6dp"
+            android:gravity="center" android:textSize="11sp" android:lineSpacingExtra="1dp"
+            android:textColor="@color/text_muted" android:textColorLink="@color/matrix_green" />
+
+        <!-- Floating dock (the menu) -->
         <LinearLayout
             android:id="@+id/nav"
-            android:layout_width="match_parent" android:layout_height="64dp"
-            android:background="@drawable/nav_bar"
+            android:layout_width="match_parent" android:layout_height="66dp"
+            android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginBottom="10dp"
+            android:background="@drawable/dock" android:elevation="10dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="4dp" android:paddingEnd="4dp" />
+            android:paddingStart="6dp" android:paddingEnd="6dp" />
     </LinearLayout>
 </FrameLayout>
