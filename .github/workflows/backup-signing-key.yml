@@ -1,0 +1,65 @@
+name: Back up the Anteater signing key
+
+# Run this from the Actions tab when you need a copy of the key that signs Anteater releases.
+# It rebuilds the key file from the ANTEATER_KEYSTORE_B64 secret, checks it opens with your
+# ANTEATER_KEYSTORE_PASSWORD, and packs it into a .7z file locked with that same password.
+# Nothing secret is printed in the log; only the key's public fingerprint is shown, so you can
+# check it later. The locked file is kept for one day.
+#
+# Afterwards: download "anteater-signing-key-backup", open it with 7-Zip using your password,
+# keep anteater-release.jks safe (USB stick + one more place), then delete this run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Rebuild the key, check it, and lock it
+        env:
+          KEYSTORE_B64: ${{ secrets.ANTEATER_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANTEATER_KEYSTORE_PASSWORD }}
+        run: |
+          set +x
+          umask 077
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$PW" ]; then
+            echo "::error::ANTEATER_KEYSTORE_B64 or ANTEATER_KEYSTORE_PASSWORD is missing, so there is nothing to back up."
+            exit 1
+          fi
+          D="$RUNNER_TEMP/key"
+          mkdir -p "$D" "$RUNNER_TEMP/out"
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t"' | base64 -d > "$D/anteater-release.jks" \
+            || { echo "::error::The text in ANTEATER_KEYSTORE_B64 could not be read."; exit 1; }
+          FP=$(keytool -list -v -keystore "$D/anteater-release.jks" -storetype PKCS12 -storepass:env PW 2>/dev/null \
+                 | grep -m1 "SHA256:" | sed 's/.*SHA256: //') \
+            || true
+          if [ -z "$FP" ]; then
+            echo "::error::The key didn't open with ANTEATER_KEYSTORE_PASSWORD. Nothing was saved."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t"' > "$D/anteater-keystore-b64.txt"
+          printf '%s\n' \
+            "Backup of the Anteater signing key, made $(date -u +%Y-%m-%d)." \
+            "Alias: anteater. The password is the one saved as ANTEATER_KEYSTORE_PASSWORD." \
+            "Fingerprint (SHA-256): $FP" \
+            "Keep anteater-release.jks safe: a USB stick and one more place." \
+            "Never send this file or the password to anyone." > "$D/READ-ME.txt"
+          ( cd "$D" && 7z a -t7z -mhe=on -p"$PW" "$RUNNER_TEMP/out/anteater-signing-key-backup.7z" \
+              anteater-release.jks anteater-keystore-b64.txt READ-ME.txt > /dev/null )
+          rm -rf "$D"
+          echo "Backed up. Key fingerprint (SHA-256): $FP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anteater-signing-key-backup
+          path: ${{ runner.temp }}/out/anteater-signing-key-backup.7z
+          retention-days: 1
+          if-no-files-found: error
